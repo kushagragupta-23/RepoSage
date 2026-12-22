@@ -80,7 +80,7 @@ def main() -> None:
         if number:
             time.sleep(delay)
         try:
-            answer, docs = (ask_agent if args.agent else rp.ask)(case["question"], args.method, index)
+            answer, docs, _ = (ask_agent if args.agent else rp.ask_with_steps)(case["question"], args.method, index)
         except Exception as exc:
             failures.append(case["id"])
             print(f"{case['id']} failed: {type(exc).__name__}: {exc}")

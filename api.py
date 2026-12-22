@@ -1,8 +1,10 @@
+from dataclasses import asdict
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from agent import ask_agent
-from rag_pipeline import IndexNotBuiltError, ask, index_info, ingest
+from rag_pipeline import IndexNotBuiltError, ask_with_steps, index_info, ingest
 
 app = FastAPI(title="RepoSage API", version="1.1.0")
 
@@ -39,7 +41,7 @@ def build_index(request: IngestRequest):
 @app.post("/ask")
 def ask_reposage(request: AskRequest):
     try:
-        answer, docs = (ask_agent if request.agent else ask)(request.question, request.method)
+        answer, docs, steps = (ask_agent if request.agent else ask_with_steps)(request.question, request.method)
     except Exception as exc:
         raise _http_error(exc) from exc
     return {
@@ -53,4 +55,5 @@ def ask_reposage(request: AskRequest):
             }
             for d in docs
         ],
+        "steps": [asdict(step) for step in steps],
     }

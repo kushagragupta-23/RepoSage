@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from rag_pipeline import (
     TOP_K, RepoIndex, State, check_sources, generate, get_llm, line_label, open_saved_index, select_retriever,
 )
+from steps import run_with_steps
 
 MAX_CANDIDATES = 20
 MAX_CHOICES = 2       # How often the model may look at a list of results.
@@ -124,5 +125,6 @@ def build_agent(method: str = "hybrid", index: RepoIndex | None = None):
 
 
 def ask_agent(question: str, method: str = "hybrid", index: RepoIndex | None = None):
-    result = build_agent(method, index).invoke({"question": question})
-    return result["answer"], result["context"]
+    """Return the answer, its evidence and the steps, like ask_with_steps()."""
+    result, steps = run_with_steps(build_agent(method, index), question)
+    return result["answer"], result["context"], steps

@@ -60,6 +60,7 @@ The design choices are explained in [ARCHITECTURE.md](ARCHITECTURE.md).
 | `ranking.py` | Puts the best search results first |
 | `github_source.py` | Downloads a public repository safely |
 | `agent.py` | Optional: judges the results and searches again if something is missing |
+| `steps.py` | Notes the time and tokens of each step |
 | `app.py`, `cli.py`, `api.py` | Web app, command line and HTTP API |
 | `mcp_server.py` | Lets AI coding tools use the search |
 | `evaluate.py`, `evaluate_answers.py` | Score the search and the written answers |
@@ -85,6 +86,8 @@ For written answers, choose one:
 - **Hosted:** copy `.env.example` to `.env` and add a `GROQ_API_KEY`.
 
 `python doctor.py` shows which models RepoSage will use.
+
+Every answer has a **Steps** tab with what was done, how long each step took and how many tokens the language model used. The command line and the API give the same numbers.
 
 ### On the command line, or as an API
 
@@ -203,7 +206,7 @@ A free app goes to sleep after 12 hours without visitors and wakes up when someo
 pytest -q
 ```
 
-The tests cover loading, splitting, rebuilding, every search method, each ordering rule, each decision of the agent, the source check, the answer scoring, the API, the MCP server and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
+The tests cover loading, splitting, rebuilding, every search method, each ordering rule, each decision of the agent, the step report, the source check, the answer scoring, the API, the MCP server and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
 
 <a id="limits"></a>
 

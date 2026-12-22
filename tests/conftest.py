@@ -82,6 +82,7 @@ def fake_ollama(monkeypatch):
                 seen["prompts"].append(request["messages"])
                 answer = seen["next_answers"].pop(0) if seen["next_answers"] else seen["answer"]
                 self._send({"model": request["model"], "created_at": "2026-01-01T00:00:00Z", "done": True, "done_reason": "stop",
+                            "prompt_eval_count": 100, "eval_count": 20,
                             "message": {"role": "assistant", "content": json.dumps(answer)}})
 
         def log_message(self, *args):

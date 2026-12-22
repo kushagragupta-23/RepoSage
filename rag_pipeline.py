@@ -47,6 +47,7 @@ from langgraph.graph import START, StateGraph, END
 from github_source import download_github_repo
 from ranking import rank
 from repo_loader import load_repository, list_python_symbols
+from steps import run_with_steps
 
 load_dotenv(override=True)
 
@@ -548,8 +549,14 @@ def build_graph(method: str = "hybrid", index: RepoIndex | None = None):
 
 
 def ask(question: str, method: str = "hybrid", index: RepoIndex | None = None):
-    result = build_graph(method, index).invoke({"question": question})
-    return result["answer"], result["context"]
+    answer, docs, _ = ask_with_steps(question, method, index)
+    return answer, docs
+
+
+def ask_with_steps(question: str, method: str = "hybrid", index: RepoIndex | None = None):
+    """Like ask(), and also say what each step did, how long it took and how many tokens it used."""
+    result, steps = run_with_steps(build_graph(method, index), question)
+    return result["answer"], result["context"], steps
 
 
 # ---------------------------------------------------------------------------

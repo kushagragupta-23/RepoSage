@@ -2,7 +2,8 @@ import argparse
 import sys
 
 from agent import ask_agent
-from rag_pipeline import METHODS, IndexNotBuiltError, ask, chat_provider, index_info
+from rag_pipeline import METHODS, IndexNotBuiltError, ask_with_steps, chat_provider, index_info
+from steps import summary
 
 
 def print_list(title: str, items: list[str]) -> None:
@@ -25,7 +26,7 @@ if args.agent and chat_provider() == "none":
     sys.exit("--agent needs a language model. Start Ollama or set GROQ_API_KEY.")
 print("Indexed repository:", index_info().get("repo_path", "not indexed"))
 try:
-    answer, docs = (ask_agent if args.agent else ask)(question, args.method)
+    answer, docs, steps = (ask_agent if args.agent else ask_with_steps)(question, args.method)
 except IndexNotBuiltError as exc:
     sys.exit(str(exc))
 
@@ -36,3 +37,5 @@ print_list("RECOMMENDED STEPS", answer.recommended_steps)
 print_list("SOURCES", answer.source_references)
 print_list("SOURCES THE MODEL NAMED BUT DID NOT RECEIVE (do not trust)", answer.unverified_references)
 print("\nINFORMATION GAP:", answer.information_gap)
+print_list("STEPS", [f"{step.name}: {step.detail or 'done'} ({summary([step])})" for step in steps])
+print("\nTOTAL:", summary(steps))

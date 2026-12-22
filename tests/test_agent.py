@@ -20,7 +20,7 @@ def symbols(docs):
 def test_it_answers_with_only_the_results_it_chose(fake_ollama, demo_index):
     listed = rp.select_retriever("hybrid", demo_index, k=agent.MAX_CANDIDATES).invoke(QUESTION)
     fake_ollama["next_answers"] = [choice(best=[3, 1])]
-    answer, docs = agent.ask_agent(QUESTION, index=demo_index)
+    answer, docs, _ = agent.ask_agent(QUESTION, index=demo_index)
     assert [d.metadata["chunk_id"] for d in docs] == [listed[2].metadata["chunk_id"], listed[0].metadata["chunk_id"]]
     assert len(fake_ollama["prompts"]) == 2
     assert answer.unverified_references  # The source check still runs at the end.
@@ -28,7 +28,7 @@ def test_it_answers_with_only_the_results_it_chose(fake_ollama, demo_index):
 
 def test_it_looks_up_a_function_by_name_and_chooses_again(fake_ollama, demo_index):
     fake_ollama["next_answers"] = [choice(enough=False, look_up=["DatabaseSettings"]), choice(best=[2, 1])]
-    _, docs = agent.ask_agent(QUESTION, index=demo_index)
+    _, docs, _ = agent.ask_agent(QUESTION, index=demo_index)
     assert symbols(docs)[0] == "DatabaseSettings"
     assert len(fake_ollama["prompts"]) == 3
 
@@ -54,12 +54,12 @@ def test_it_does_not_search_again_without_something_to_look_for(fake_ollama, dem
 
 def test_a_choice_in_the_wrong_format_falls_back_to_the_search_order(fake_ollama, demo_index):
     fake_ollama["next_answers"] = [{"something": "else"}]
-    _, docs = agent.ask_agent(QUESTION, index=demo_index)
+    _, docs, _ = agent.ask_agent(QUESTION, index=demo_index)
     assert docs == rp.retrieve_only(QUESTION, index=demo_index)
 
 
 @pytest.mark.parametrize("best", [[], [99, 0, -1]])
 def test_a_useless_choice_falls_back_to_the_search_order(fake_ollama, demo_index, best):
     fake_ollama["next_answers"] = [choice(best=best)]
-    _, docs = agent.ask_agent(QUESTION, index=demo_index)
+    _, docs, _ = agent.ask_agent(QUESTION, index=demo_index)
     assert docs == rp.retrieve_only(QUESTION, index=demo_index)

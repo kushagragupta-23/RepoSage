@@ -35,7 +35,9 @@ def test_app_answers_a_question():
     next(b for b in app.button if b.label == "Ask RepoSage").click().run()
     assert not app.exception
     assert len(app.code) > 0  # The evidence is shown as code.
-    assert "src/auth.py" in " ".join(item.value for item in app.markdown)
+    shown = " ".join(item.value for item in app.markdown)
+    assert "src/auth.py" in shown
+    assert "Search the code" in shown and "seconds" in shown
 
 
 def test_app_can_search_in_several_steps(fake_ollama):
@@ -44,6 +46,7 @@ def test_app_can_search_in_several_steps(fake_ollama):
     next(b for b in app.button if b.label == "Ask RepoSage").click().run()
     assert not app.exception
     assert len(fake_ollama["prompts"]) == 2  # One to choose the evidence and one to answer.
+    assert "240 tokens" in " ".join(item.value for item in app.markdown)
 
 
 def test_app_hides_the_steps_switch_without_a_model():
@@ -53,7 +56,8 @@ def test_app_hides_the_steps_switch_without_a_model():
 def test_api_can_use_the_agent(fake_ollama):
     rp.ingest()
     payload = {"question": "How is JWT expiry configured?", "agent": True}
-    assert TestClient(api.app).post("/ask", json=payload).status_code == 200
+    response = TestClient(api.app).post("/ask", json=payload)
+    assert [step["tokens_read"] for step in response.json()["steps"]] == [0, 100, 100, 0]
     assert len(fake_ollama["prompts"]) == 2
 
 

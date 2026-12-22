@@ -63,7 +63,7 @@ def test_partial_answer_evaluation_saves_nothing(fake_ollama, monkeypatch, tmp_p
     monkeypatch.setattr(sys, "argv", ["evaluate_answers.py"])
     (tmp_path / "answer_questions.json").write_text(json.dumps(CASES[:2]), encoding="utf-8")
     monkeypatch.setattr(ea, "EVALUATION_DIR", tmp_path)
-    monkeypatch.setattr(rp, "ask", lambda *args: (_ for _ in ()).throw(ConnectionError("limit reached")))
+    monkeypatch.setattr(rp, "ask_with_steps", lambda *args: (_ for _ in ()).throw(ConnectionError("limit reached")))
     with pytest.raises(SystemExit, match="No score was saved"):
         ea.main()
     assert not (tmp_path / "answer_summary.json").exists()

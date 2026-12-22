@@ -6,9 +6,10 @@ import streamlit as st
 
 from agent import ask_agent
 from rag_pipeline import (
-    DEMO_REPO, METHODS, PROJECT_ROOT, IndexNotBuiltError, ask, build_github_index, build_index,
+    DEMO_REPO, METHODS, PROJECT_ROOT, IndexNotBuiltError, ask_with_steps, build_github_index, build_index,
     chat_provider, evidence_only_answer, index_info, ingest, line_label, open_saved_index, retrieve_only,
 )
+from steps import Step, summary
 
 # On a public website, visitors must not be able to read folders on the server.
 # Streamlit Community Cloud runs apps from /mount/src.
@@ -45,6 +46,8 @@ STYLE = """
 .chip.alert {background: #FFE1D8; color: #7A2612;}
 .where {font-family: ui-monospace, Consolas, monospace; font-size: .93rem; font-weight: 600; overflow-wrap: anywhere; color: #12352B;}
 .rank {display: inline-block; min-width: 26px; text-align: center; background: #FF6B4A; color: #0F241D; border-radius: 8px; margin-right: 10px; font-weight: 700;}
+.step {display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding: 11px 4px; border-bottom: 1px solid #DDEBDD;}
+.step b {flex: 0 0 210px;} .step .what {flex: 1 1 200px; overflow-wrap: anywhere;} .step .cost {font-variant-numeric: tabular-nums; opacity: .75;}
 .stButton button, .stFormSubmitButton button, .stLinkButton a {border-radius: 12px; min-height: 44px;}
 @media (max-width: 640px) {.hero {padding: 22px 18px;} .hero h1 {font-size: 1.8rem;} .hero img {width: 52px; height: 52px;}}
 </style>
@@ -140,13 +143,27 @@ def show_chunk(number: int, doc, repo_path: str) -> None:
         st.code(doc.page_content, language="python" if is_code_cell else LANGUAGES.get(m["suffix"]))
 
 
-def show_answer(answer, docs, repo_path: str) -> None:
+def show_steps(steps: list[Step]) -> None:
+    rows = "".join(
+        f'<div class="step"><b>{number}. {html.escape(step.name)}</b><span class="what">{html.escape(step.detail)}</span>'
+        f'<span class="cost">{html.escape(summary([step]))}</span></div>'
+        for number, step in enumerate(steps, 1)
+    )
+    st.markdown(rows, unsafe_allow_html=True)
+    if any(step.tokens_read for step in steps):
+        read, written = sum(s.tokens_read for s in steps), sum(s.tokens_written for s in steps)
+        st.caption(f"The language model read {read:,} tokens and wrote {written:,}. A token is about three quarters of a word.")
+    else:
+        st.caption("No language model tokens were counted for this answer.")
+
+
+def show_answer(answer, docs, steps: list[Step], repo_path: str) -> None:
     files = len({d.metadata["relative_path"] for d in docs})
-    chips([f"{len(docs)} places found", f"{files} {'file' if files == 1 else 'files'}"])
+    chips([f"{len(docs)} places found", f"{files} {'file' if files == 1 else 'files'}", *([summary(steps)] if steps else [])])
     if answer.information_gap:
         chips(["The evidence may not fully answer this"], alert=True)
 
-    answer_tab, evidence_tab = st.tabs([":material/lightbulb: Answer", ":material/code: Evidence"])
+    answer_tab, evidence_tab, steps_tab = st.tabs([":material/lightbulb: Answer", ":material/code: Evidence", ":material/timer: Steps"])
     with answer_tab:
         with st.container(border=True):
             st.markdown(answer.answer)
@@ -163,6 +180,8 @@ def show_answer(answer, docs, repo_path: str) -> None:
     with evidence_tab:
         for number, doc in enumerate(docs, 1):
             show_chunk(number, doc, repo_path)
+    with steps_tab:
+        show_steps(steps)
 
 
 st.set_page_config(page_title="RepoSage", page_icon=str(ASSETS / "icons" / "search.svg"), layout="wide")
@@ -194,10 +213,10 @@ question = st.text_area("Your question", key="question", height=80, max_chars=20
 if st.button("Ask RepoSage", type="primary", icon=":material/search:") and question.strip():
     with st.spinner("Searching the code..."):
         try:
-            answer, docs = (ask_agent if several_steps else ask)(question, method, index)
+            answer, docs, steps = (ask_agent if several_steps else ask_with_steps)(question, method, index)
         except Exception as exc:
             # A free language model can hit its daily limit. The search results are still useful.
             print(f"Answer failed: {type(exc).__name__}: {exc}", flush=True)
-            docs = retrieve_only(question, "hybrid", index)
+            docs, steps = retrieve_only(question, "hybrid", index), []
             answer = evidence_only_answer(docs, "The language model did not respond.")
-    show_answer(answer, docs, index.info["repo_path"])
+    show_answer(answer, docs, steps, index.info["repo_path"])

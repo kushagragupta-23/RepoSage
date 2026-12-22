@@ -65,6 +65,10 @@ The language model makes two decisions in `choose`: which results to use, and wh
 
 It isn't a free tool-calling loop, because those are harder to test and can use many calls. It is off by default for the same reason: one call is quicker, and a free limit lasts longer.
 
+## Time and tokens
+
+`steps.py` runs the graph with `stream` and not `invoke`, so it hears from every step as it finishes. It times each one and reads the token count that LangChain collects from the model's own reply. The steps themselves don't know they are being measured. Nothing is stored or sent anywhere.
+
 ## Two separate scores
 
 `evaluate.py` scores the search and `evaluate_answers.py` scores the written answers. They are separate because a wrong answer has two possible causes: the search missed the right file, or the model misread it. The answer score records whether the right file was retrieved, so the two can be told apart.
