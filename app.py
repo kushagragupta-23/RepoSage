@@ -4,6 +4,7 @@ import os
 
 import streamlit as st
 
+from agent import ask_agent
 from rag_pipeline import (
     DEMO_REPO, METHODS, PROJECT_ROOT, IndexNotBuiltError, ask, build_github_index, build_index,
     chat_provider, evidence_only_answer, index_info, ingest, line_label, open_saved_index, retrieve_only,
@@ -173,6 +174,8 @@ with st.sidebar:
     st.subheader(":material/tune: Search")
     method = st.selectbox("Search method", [m for m in METHODS if m != "multiquery" or chat_provider() != "none"],
                           format_func=METHOD_LABELS.get)
+    several_steps = chat_provider() != "none" and st.toggle(
+        "Search in several steps", help="The model checks the results and can search once more. Slower, with 2 or 3 model calls.")
     if index:
         st.caption(f"{index.info['document_count']} documents, {index.info['chunk_count']} chunks, "
                    f"embeddings by {index.info['embedding_model']}")
@@ -191,7 +194,7 @@ question = st.text_area("Your question", key="question", height=80, max_chars=20
 if st.button("Ask RepoSage", type="primary", icon=":material/search:") and question.strip():
     with st.spinner("Searching the code..."):
         try:
-            answer, docs = ask(question, method, index)
+            answer, docs = (ask_agent if several_steps else ask)(question, method, index)
         except Exception as exc:
             # A free language model can hit its daily limit. The search results are still useful.
             print(f"Answer failed: {type(exc).__name__}: {exc}", flush=True)

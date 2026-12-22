@@ -50,6 +50,21 @@ Each build writes to a new Chroma collection. The saved index switches to it onl
 
 The model returns a fixed structure (Pydantic). `check_sources` then compares every source it names with the retrieved evidence. Names that don't appear there are listed separately as unverified. This catches invented files, but it does not prove that the rest of the answer is right.
 
+## The agent
+
+`agent.py` adds a loop to the graph:
+
+```text
+START -> search -> choose -> generate -> check_sources -> END
+                     |  ^
+                     v  |
+                  look_again   (once at most)
+```
+
+The language model makes two decisions in `choose`: which results to use, and whether something is missing. Everything else is ordinary code. The model can only pick numbers from a list and name things to search for, so it can't run anything or read other files, and there are never more than 3 model calls. If its choice makes no sense, the search order is used.
+
+It isn't a free tool-calling loop, because those are harder to test and can use many calls. It is off by default for the same reason: one call is quicker, and a free limit lasts longer.
+
 ## Two separate scores
 
 `evaluate.py` scores the search and `evaluate_answers.py` scores the written answers. They are separate because a wrong answer has two possible causes: the search missed the right file, or the model misread it. The answer score records whether the right file was retrieved, so the two can be told apart.

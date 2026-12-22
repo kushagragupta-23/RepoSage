@@ -14,6 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 import rag_pipeline as rp
+from agent import ask_agent
 
 EVALUATION_DIR = Path(__file__).resolve().parent / "evaluation"
 
@@ -61,14 +62,15 @@ def summarise(results: pd.DataFrame) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Score written answers about the bundled example project.")
     parser.add_argument("--method", choices=rp.METHODS, default="hybrid")
-    parser.add_argument("--delay", type=float, help="Seconds between questions. Default: 7 for Groq's free limit, else 0.")
+    parser.add_argument("--agent", action="store_true", help="Score the agent, which searches in several steps.")
+    parser.add_argument("--delay", type=float, help="Seconds between questions. Default for Groq's free limit: 7, or 60 with --agent.")
     args = parser.parse_args()
 
     provider = rp.chat_provider()
     if provider == "none":
         sys.exit("This needs a language model. Start Ollama or set GROQ_API_KEY.")
     model = rp.GROQ_CHAT_MODEL if provider == "groq" else rp.OLLAMA_CHAT_MODEL
-    delay = args.delay if args.delay is not None else (7 if provider == "groq" else 0)
+    delay = args.delay if args.delay is not None else (0 if provider != "groq" else 60 if args.agent else 7)
     cases = json.loads((EVALUATION_DIR / "answer_questions.json").read_text(encoding="utf-8"))
     index = rp.build_index(rp.DEMO_REPO)
     print(f"Asking {model} {len(cases)} questions")
@@ -78,7 +80,7 @@ def main() -> None:
         if number:
             time.sleep(delay)
         try:
-            answer, docs = rp.ask(case["question"], args.method, index)
+            answer, docs = (ask_agent if args.agent else rp.ask)(case["question"], args.method, index)
         except Exception as exc:
             failures.append(case["id"])
             print(f"{case['id']} failed: {type(exc).__name__}: {exc}")
@@ -91,12 +93,13 @@ def main() -> None:
         sys.exit(f"{len(failures)} of {len(cases)} questions got no answer ({', '.join(failures)}). No score was saved.")
 
     results = pd.DataFrame(rows)
-    summary = {"model": model, "embedding_model": index.info["embedding_model"], "method": args.method, **summarise(results)}
-    for name, value in summary.items():
-        print(f"{name}: {value}")
-    results.to_csv(EVALUATION_DIR / "answer_results.csv", index=False)
-    (EVALUATION_DIR / "answer_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print("Saved evaluation/answer_results.csv and answer_summary.json")
+    summary = {"model": model, "embedding_model": index.info["embedding_model"], "method": args.method, "agent": args.agent, **summarise(results)}
+    for measure, value in summary.items():
+        print(f"{measure}: {value}")
+    name = "agent_answer" if args.agent else "answer"
+    results.to_csv(EVALUATION_DIR / f"{name}_results.csv", index=False)
+    (EVALUATION_DIR / f"{name}_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(f"Saved evaluation/{name}_results.csv and {name}_summary.json")
 
 
 if __name__ == "__main__":

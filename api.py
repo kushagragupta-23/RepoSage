@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from agent import ask_agent
 from rag_pipeline import IndexNotBuiltError, ask, index_info, ingest
 
 app = FastAPI(title="RepoSage API", version="1.1.0")
@@ -9,6 +10,7 @@ app = FastAPI(title="RepoSage API", version="1.1.0")
 class AskRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     method: str = "hybrid"
+    agent: bool = False  # Search in several steps, with 2 or 3 language model calls instead of 1.
 
 
 class IngestRequest(BaseModel):
@@ -37,7 +39,7 @@ def build_index(request: IngestRequest):
 @app.post("/ask")
 def ask_reposage(request: AskRequest):
     try:
-        answer, docs = ask(request.question, request.method)
+        answer, docs = (ask_agent if request.agent else ask)(request.question, request.method)
     except Exception as exc:
         raise _http_error(exc) from exc
     return {

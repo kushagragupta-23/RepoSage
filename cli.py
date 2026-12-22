@@ -1,7 +1,8 @@
 import argparse
 import sys
 
-from rag_pipeline import METHODS, IndexNotBuiltError, ask, index_info
+from agent import ask_agent
+from rag_pipeline import METHODS, IndexNotBuiltError, ask, chat_provider, index_info
 
 
 def print_list(title: str, items: list[str]) -> None:
@@ -14,14 +15,17 @@ def print_list(title: str, items: list[str]) -> None:
 parser = argparse.ArgumentParser(description="Ask RepoSage a codebase question.")
 parser.add_argument("question", nargs="*", help="Question to ask")
 parser.add_argument("--method", choices=METHODS, default="hybrid", help="How to search the repository")
+parser.add_argument("--agent", action="store_true", help="Search in several steps. Takes 2 or 3 language model calls instead of 1")
 args = parser.parse_args()
 
 question = " ".join(args.question).strip() or input("Developer question: ").strip()
 if not question:
     sys.exit("Please type a question.")
+if args.agent and chat_provider() == "none":
+    sys.exit("--agent needs a language model. Start Ollama or set GROQ_API_KEY.")
 print("Indexed repository:", index_info().get("repo_path", "not indexed"))
 try:
-    answer, docs = ask(question, args.method)
+    answer, docs = (ask_agent if args.agent else ask)(question, args.method)
 except IndexNotBuiltError as exc:
     sys.exit(str(exc))
 

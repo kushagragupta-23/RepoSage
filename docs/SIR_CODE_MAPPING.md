@@ -24,5 +24,6 @@ RepoSage deliberately keeps the course pattern visible.
 9. Notebook cells as documents, and scores for both the search and the written answers.
 10. Rules in `ranking.py` that order the merged BM25 and Chroma results. They replace the fixed 0.7/0.3 weights of `EnsembleRetriever`, which the notebook still shows.
 11. An optional MCP server, so AI coding tools can use the search.
+12. An optional agent in `agent.py`: the Lab 6 graph with a conditional edge, so it can search a second time.
 
 These additions do not replace the class RAG pipeline; they adapt the input data and product surface to the codebase-debugging use case.

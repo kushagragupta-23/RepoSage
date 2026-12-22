@@ -52,7 +52,7 @@ def demo_index():
 @pytest.fixture
 def fake_ollama(monkeypatch):
     """A tiny web server that speaks Ollama's API, so the real LangChain Ollama classes are tested."""
-    seen = {"prompts": [], "answer": {
+    seen = {"prompts": [], "next_answers": [], "answer": {
         "answer": "Tokens expire after 30 minutes by default.",
         "observed_evidence": ["ACCESS_TOKEN_EXPIRE_MINUTES defaults to 30"],
         "likely_causes": [],
@@ -80,8 +80,9 @@ def fake_ollama(monkeypatch):
                 self._send({"model": request["model"], "embeddings": [word_vector(t) for t in ([texts] if isinstance(texts, str) else texts)]})
             else:
                 seen["prompts"].append(request["messages"])
+                answer = seen["next_answers"].pop(0) if seen["next_answers"] else seen["answer"]
                 self._send({"model": request["model"], "created_at": "2026-01-01T00:00:00Z", "done": True, "done_reason": "stop",
-                            "message": {"role": "assistant", "content": json.dumps(seen["answer"])}})
+                            "message": {"role": "assistant", "content": json.dumps(answer)}})
 
         def log_message(self, *args):
             pass

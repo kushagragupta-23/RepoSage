@@ -59,6 +59,7 @@ The design choices are explained in [ARCHITECTURE.md](ARCHITECTURE.md).
 | `rag_pipeline.py` | Splitting, indexing, search, answering and the source check |
 | `ranking.py` | Puts the best search results first |
 | `github_source.py` | Downloads a public repository safely |
+| `agent.py` | Optional: judges the results and searches again if something is missing |
 | `app.py`, `cli.py`, `api.py` | Web app, command line and HTTP API |
 | `mcp_server.py` | Lets AI coding tools use the search |
 | `evaluate.py`, `evaluate_answers.py` | Score the search and the written answers |
@@ -94,6 +95,20 @@ uvicorn api:app                  # docs at http://127.0.0.1:8000/docs
 ```
 
 The API can index any folder it is given, so run it only on your own computer.
+
+### Search in several steps
+
+Normally RepoSage searches once and makes one call to the language model. Turn on **Search in several steps** in the app, or add `--agent` on the command line, and a small agent does more:
+
+1. It gets the 20 best results and lets the model choose the 4 that matter.
+2. If something is missing, it looks up functions by name or searches again in other words, once.
+3. It writes the answer, and the source check runs as usual.
+
+```bash
+python cli.py "Why could the database connection time out?" --agent
+```
+
+This takes 2 or 3 model calls, so it is slower and uses up a free limit faster. Whether it gives better answers hasn't been measured yet. `python evaluate_answers.py --agent` scores it with your own model.
 
 ### Inside an AI coding tool
 
@@ -188,7 +203,7 @@ A free app goes to sleep after 12 hours without visitors and wakes up when someo
 pytest -q
 ```
 
-The tests cover loading, splitting, rebuilding, every search method, each ordering rule, the source check, the answer scoring, the API, the MCP server and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
+The tests cover loading, splitting, rebuilding, every search method, each ordering rule, each decision of the agent, the source check, the answer scoring, the API, the MCP server and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
 
 <a id="limits"></a>
 

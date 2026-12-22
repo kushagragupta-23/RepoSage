@@ -38,6 +38,25 @@ def test_app_answers_a_question():
     assert "src/auth.py" in " ".join(item.value for item in app.markdown)
 
 
+def test_app_can_search_in_several_steps(fake_ollama):
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    app.sidebar.toggle[0].set_value(True)
+    next(b for b in app.button if b.label == "Ask RepoSage").click().run()
+    assert not app.exception
+    assert len(fake_ollama["prompts"]) == 2  # One to choose the evidence and one to answer.
+
+
+def test_app_hides_the_steps_switch_without_a_model():
+    assert not AppTest.from_file(APP, default_timeout=30).run().sidebar.toggle
+
+
+def test_api_can_use_the_agent(fake_ollama):
+    rp.ingest()
+    payload = {"question": "How is JWT expiry configured?", "agent": True}
+    assert TestClient(api.app).post("/ask", json=payload).status_code == 200
+    assert len(fake_ollama["prompts"]) == 2
+
+
 def test_public_demo_hides_local_folders(monkeypatch):
     monkeypatch.setenv("PUBLIC_DEMO", "1")
     app = AppTest.from_file(APP, default_timeout=30).run()
