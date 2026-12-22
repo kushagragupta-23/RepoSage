@@ -1,8 +1,8 @@
 [project]
 name = "reposage"
-version = "1.0.0"
-description = "Local codebase intelligence and debugging RAG copilot built from Jio Institute GenAI Labs 1-6 patterns"
-requires-python = ">=3.10,<3.13"
+version = "1.1.0"
+description = "Ask questions about a codebase and get answers that point to exact files and lines"
+requires-python = ">=3.10,<3.14"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
