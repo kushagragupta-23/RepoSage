@@ -1,0 +1,51 @@
+question_id,kind,question,expected_source,expected_symbol
+F01,name,Where is Config.from_prefixed_env implemented?,src/flask/config.py,from_prefixed_env
+F02,name,What does find_best_app do?,src/flask/cli.py,find_best_app
+F03,name,Where is session_transaction defined?,src/flask/testing.py,session_transaction
+F04,name,Where is stream_with_context implemented?,src/flask/helpers.py,stream_with_context
+F05,name,Where is TaggedJSONSerializer implemented?,src/flask/json/tag.py,TaggedJSONSerializer
+F06,name,What does make_default_options_response return?,src/flask/app.py,make_default_options_response
+F07,name,Where is DispatchingJinjaLoader defined?,src/flask/templating.py,DispatchingJinjaLoader
+F08,name,How does _find_error_handler choose a handler?,src/flask/sansio/app.py,_find_error_handler
+F09,name,What does has_level_handler check?,src/flask/logging.py,has_level_handler
+F10,name,Which setting does get_cookie_samesite read?,src/flask/sessions.py,get_cookie_samesite
+F11,name,Where is _prepare_send_file_kwargs defined?,src/flask/helpers.py,_prepare_send_file_kwargs
+F12,name,What values does CertParamType accept?,src/flask/cli.py,CertParamType
+F13,name,Where is copy_current_request_context defined?,src/flask/ctx.py,copy_current_request_context
+F14,name,How does register_error_handler store a handler?,src/flask/sansio/scaffold.py,register_error_handler
+F15,name,What does Config.get_namespace return?,src/flask/config.py,get_namespace
+F16,name,Where is MethodView defined?,src/flask/views.py,MethodView
+F17,name,What does _split_blueprint_path do?,src/flask/helpers.py,_split_blueprint_path
+F18,meaning,"Which method converts whatever a view returned, such as a tuple or dict, into a response object?",src/flask/app.py,make_response
+F19,meaning,How is the session saved into a signed cookie?,src/flask/sessions.py,save_session|SecureCookieSessionInterface
+F20,meaning,Which code picks the view function to run for the incoming URL?,src/flask/app.py,dispatch_request
+F21,meaning,Where is the development server started from Python code?,src/flask/app.py,run
+F22,meaning,Which command prints the list of URLs an app has?,src/flask/cli.py,routes_command
+F23,meaning,Where are variables read from a .env file?,src/flask/cli.py,load_dotenv
+F24,meaning,How does Flask decide whether a template should escape HTML?,src/flask/sansio/app.py,select_jinja_autoescape
+F25,meaning,Which function lets a view register work to do on its own response?,src/flask/ctx.py,after_this_request
+F26,meaning,Which code deals with an exception that nothing else caught?,src/flask/app.py,handle_exception
+F27,meaning,Where are async views wrapped so they can run in normal code?,src/flask/app.py,ensure_sync|async_to_sync
+F28,meaning,Which function stores a message to show on the next page?,src/flask/helpers.py,flash
+F29,meaning,Where are dates and UUIDs converted so that JSON can hold them?,src/flask/json/provider.py,_default|DefaultJSONProvider
+F30,meaning,Where is an error raised when the app is changed after it handled its first request?,src/flask/sansio/app.py,_check_setup_finished
+F31,meaning,What happens when code writes to the session but no secret key is set?,src/flask/sessions.py,_fail|NullSession
+F32,meaning,Which code creates a pretend browser for tests?,src/flask/app.py|src/flask/testing.py,test_client|FlaskClient
+F33,meaning,How does Flask find the folder that a package is installed in?,src/flask/sansio/scaffold.py|src/flask/helpers.py,find_package|_find_package_path|get_root_path
+F34,meaning,How is a blueprint nested inside another blueprint?,src/flask/sansio/blueprints.py,register_blueprint|register
+F35,meaning,Where are shared values added to the variables of every template?,src/flask/app.py,update_template_context
+F36,docs,How do I run Flask behind Nginx?,docs/deploying/nginx.rst,
+F37,docs,How do I tell Flask that it is behind a reverse proxy?,docs/deploying/proxy_fix.rst,
+F38,docs,How do I limit the size of uploaded files?,docs/patterns/fileuploads.rst|docs/config.rst,
+F39,docs,How do I run background jobs with Celery?,docs/patterns/celery.rst|examples/celery/README.md,
+F40,docs,How do I create the app inside a function instead of at import time?,docs/patterns/appfactories.rst|docs/tutorial/factory.rst,
+F41,docs,How do I require a login before a page can be opened?,docs/patterns/viewdecorators.rst|docs/tutorial/views.rst|examples/tutorial/flaskr/auth.py,
+F42,docs,Which settings protect the session cookie from cross-site requests?,docs/web-security.rst|docs/config.rst,
+F43,docs,How do I show a custom page for a 404 error?,docs/errorhandling.rst,
+F44,docs,How do I connect to SQLite once per request?,docs/patterns/sqlite3.rst|docs/tutorial/database.rst|examples/tutorial/flaskr/db.py,
+F45,docs,How do I test a page that needs a logged-in user?,docs/testing.rst|docs/tutorial/tests.rst|examples/tutorial/tests/conftest.py,
+F46,docs,In what order do the steps of handling a request happen?,docs/lifecycle.rst|docs/reqcontext.rst,
+F47,docs,How do I send log messages by email to admins?,docs/logging.rst,
+F48,docs,"Does Flask suit async code, and when should I use Quart instead?",docs/async-await.rst|docs/design.rst,
+F49,docs,How do I serve a single-page app from Flask?,docs/patterns/singlepageapplications.rst,
+F50,docs,How do I add a favicon?,docs/patterns/favicon.rst,

@@ -17,6 +17,7 @@ Example questions:
 - **Search built for code.** Keyword search (BM25) and meaning-based search (Chroma) are combined. The keyword side understands names like `validate_bearer_header` and `getUserToken`.
 - **Functions and classes as units.** Python files are parsed, so a question about a function finds that function with its line numbers.
 - **Checked sources.** If the model names a file that isn't in the evidence, the answer says so.
+- **Jupyter notebooks too.** Each cell is searchable, and answers name the cell.
 - **Any public GitHub repository.** Paste a link in the web app and ask about it.
 - **Runs locally or hosted.** It uses Ollama when that is running. Without it, search uses a small built-in model and answers can come from Groq. With no language model at all, you still get the search results.
 
@@ -52,20 +53,43 @@ uvicorn api:app                  # docs at http://127.0.0.1:8000/docs
 
 The API can index any folder it is given, so run it only on your own computer.
 
-## How well does the search work?
+## How well does it work?
 
-`python evaluate.py` asks 20 labelled questions about the example project and checks whether the right file is among the 4 chunks returned.
+### Search
+
+The harder test has 50 questions about [Flask](https://github.com/pallets/flask) 3.1.0, about 3,700 chunks of real code, docs and tests. It checks whether a right file is among the 4 chunks returned. The questions were written before the search was run on them, and the search was not adjusted afterwards.
 
 | Method | Right file found | Right function found | Mean reciprocal rank |
 |---|---|---|---|
-| Similarity | 14 of 20 | 6 of 6 | 0.529 |
-| MMR | 12 of 20 | 6 of 6 | 0.517 |
-| BM25 | 18 of 20 | 6 of 6 | 0.758 |
-| **Hybrid (default)** | **18 of 20** | **6 of 6** | **0.688** |
+| Similarity | 34 of 50 | 20 of 35 | 0.548 |
+| MMR | 34 of 50 | 11 of 35 | 0.550 |
+| BM25 | 37 of 50 | 19 of 35 | 0.612 |
+| **Hybrid (default)** | **40 of 50** | **23 of 35** | **0.625** |
 
-Mean reciprocal rank is 1.0 when the right file always comes first. Measured with the built-in all-MiniLM-L6-v2 embeddings. Results with `nomic-embed-text` will differ.
+Hybrid search finds more right files than either half alone. Splitting names like `validate_bearer_header` into words matters most: with LangChain's default splitting at spaces, the same hybrid search finds only 20 of 50. By kind of question, it found:
 
-This is a small set about one small project, so treat it as a check against regressions and not as a benchmark. BM25 ranks slightly better than hybrid here because many of the questions share words with the code. The evaluation covers search only. It does not score the written answers.
+- 17 of 17 when the question names a function or class
+- 14 of 15 when the answer is in the docs
+- 9 of 18 when the question describes code in other words, which is the weak spot
+
+On the small bundled example, hybrid finds the right file for 18 of 20 questions. GitHub Actions uses that set to catch changes that make search worse.
+
+Mean reciprocal rank is 1.0 when a right file always comes first. All numbers use the built-in all-MiniLM-L6-v2 embeddings. Results with `nomic-embed-text` will differ.
+
+```bash
+python evaluate.py                    # 20 questions, seconds
+python evaluate.py --dataset flask    # 50 questions, a few minutes
+```
+
+### Written answers
+
+`python evaluate_answers.py` asks 16 questions about the bundled example and scores what the language model writes:
+
+- **Facts found:** does the answer contain the facts a right answer needs?
+- **Admitted gaps:** 4 questions can't be answered from the repository. Does the model say so?
+- **Sources in evidence:** did the model name only sources it was given?
+
+It needs Ollama or a Groq key. No score is published here yet, because it depends on the model you use.
 
 ## Put it online for free
 
@@ -83,12 +107,12 @@ A free app goes to sleep after 12 hours without visitors and wakes up when someo
 pytest -q
 ```
 
-The tests cover loading, splitting, rebuilding, every search method, the source check, the API and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
+The tests cover loading, splitting, rebuilding, every search method, the source check, the answer scoring, the API and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
 
 ## Limits
 
 - It reads code and logs. It can't see what a program does while running.
-- Function-level search is for Python. Other languages are searched as text, and Jupyter notebooks are skipped.
+- Function-level search is for Python. Other languages are searched as text. Saved notebook outputs are not read.
 - The hosted app accepts repositories up to 3,000 chunks.
 - The source check catches invented files and names, not every wrong statement.
 

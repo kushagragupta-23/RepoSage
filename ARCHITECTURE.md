@@ -4,6 +4,7 @@
 Local folder  or  public GitHub link (downloaded as a zip, then deleted)
         |
 Loader: text files + one extra document per Python function/class (AST)
+        + one document per Jupyter notebook cell
         |
 RecursiveCharacterTextSplitter (1000 characters, 200 overlap) + real line numbers
         |
@@ -34,6 +35,12 @@ Each build writes to a new Chroma collection. The saved index switches to it onl
 ## Checking the answer
 
 The model returns a fixed structure (Pydantic). `check_sources` then compares every source it names with the retrieved evidence. Names that don't appear there are listed separately as unverified. This catches invented files, but it does not prove that the rest of the answer is right.
+
+## Two separate scores
+
+`evaluate.py` scores the search and `evaluate_answers.py` scores the written answers. They are separate because a wrong answer has two possible causes: the search missed the right file, or the model misread it. The answer score records whether the right file was retrieved, so the two can be told apart.
+
+The answer score uses text rules (is this fact in the answer?) and not a second language model as judge. That makes it free and repeatable. The cost is that a right answer in unexpected words can be marked wrong.
 
 ## Privacy and safety
 
