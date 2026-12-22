@@ -1,27 +1,74 @@
+<div align="center">
+
 # RepoSage
 
+**Ask a question about a codebase. Get an answer that points to the exact files and lines.**
+
 [![tests](https://github.com/kushagragupta-23/RepoSage/actions/workflows/tests.yml/badge.svg)](https://github.com/kushagragupta-23/RepoSage/actions/workflows/tests.yml)
+![Python 3.10 to 3.13](https://img.shields.io/badge/python-3.10%20to%203.13-blue)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-Ask a question about a codebase and get an answer that points to the exact files and lines.
+[Try it](#try-it) · [Results](#how-well-does-it-work) · [How it works](#how-it-works) · [Host it for free](#put-it-online-for-free)
 
-RepoSage reads the code, docs, configuration and logs in a repository. It finds the most relevant parts, lets a language model answer from those parts only, and then checks that the sources in the answer were really in the evidence.
+</div>
 
-Example questions:
+New to a codebase, you spend the first hours finding out where things are. RepoSage reads the code, docs, configuration, logs and notebooks for you. It finds the parts that matter for your question, has a language model answer from those parts only, and checks that the sources in the answer are real.
 
-- "Which function validates the Bearer header?"
-- "Why could the database connection be timing out?"
-- "How is token expiry configured?"
+```text
+$ python cli.py "How are passwords verified?"
 
-## What makes it work
+OBSERVED EVIDENCE
+- src/security.py:9-11 (verify_password)
+- src/security.py:5-6 (hash_password)
+- src/security.py:1-11 (security.py)
+- tests/test_auth.py:8-14 (test_validate_bearer_header_rejects_missing_prefix)
+```
 
-- **Search built for code.** Keyword search (BM25) and meaning-based search (Chroma) are combined. The keyword side understands names like `validate_bearer_header` and `getUserToken`.
+<sup>Real output on the bundled example, shortened, with no language model connected. With one, you also get a written answer.</sup>
+
+## Results in short
+
+| On 50 questions about Flask's real code | Right file in the top 4 |
+|---|---|
+| Hybrid search with ordinary keyword splitting | 20 of 50 |
+| **RepoSage hybrid search** | **40 of 50** |
+
+[How this was measured, and where it still fails](#how-well-does-it-work)
+
+## Features
+
+- **Search built for code.** Keyword search (BM25) and meaning-based search (Chroma) work together. The keyword side understands names like `validate_bearer_header` and `getUserToken`.
 - **Functions and classes as units.** Python files are parsed, so a question about a function finds that function with its line numbers.
 - **Checked sources.** If the model names a file that isn't in the evidence, the answer says so.
-- **Jupyter notebooks too.** Each cell is searchable, and answers name the cell.
+- **Jupyter notebooks.** Each cell is searchable, and answers name the cell.
 - **Any public GitHub repository.** Paste a link in the web app and ask about it.
-- **Runs locally or hosted.** It uses Ollama when that is running. Without it, search uses a small built-in model and answers can come from Groq. With no language model at all, you still get the search results.
+- **Local or hosted.** With Ollama, everything stays on your computer. Without it, a small built-in model does the search and Groq can write the answers. With no language model at all, you still get the search results.
 
-How the parts fit together: [ARCHITECTURE.md](ARCHITECTURE.md)
+## How it works
+
+```mermaid
+flowchart LR
+    Q([Question]) --> K["Keyword search<br/>BM25, code-aware"]
+    Q --> V["Meaning search<br/>embeddings in Chroma"]
+    R[("Repository<br/>code, docs, logs, notebooks")] --> S["Split into chunks<br/>functions, cells, text"]
+    S --> K
+    S --> V
+    K --> E["Merge and keep the best 4"]
+    V --> E
+    E --> L["Language model answers<br/>from the evidence only"]
+    L --> C{"Are the named<br/>sources real?"}
+    C --> A([Answer with files and lines])
+```
+
+Built with LangChain, LangGraph, Chroma, FastAPI and Streamlit. The design choices are explained in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+| File | What it does |
+|---|---|
+| `repo_loader.py` | Reads files, functions, classes and notebook cells, and skips secrets |
+| `rag_pipeline.py` | Splitting, indexing, search, answering and the source check |
+| `github_source.py` | Downloads a public repository safely |
+| `app.py`, `cli.py`, `api.py` | Web app, command line and HTTP API |
+| `evaluate.py`, `evaluate_answers.py` | Score the search and the written answers |
 
 ## Try it
 
@@ -120,4 +167,6 @@ The tests cover loading, splitting, rebuilding, every search method, the source 
 
 RepoSage began as a course project, and the pipeline still follows the class labs step by step. [docs/SIR_CODE_MAPPING.md](docs/SIR_CODE_MAPPING.md) shows which lab each part comes from, and [the notebook](RepoSage_Sir_Style_RAG.ipynb) walks through it in the same order.
 
-MIT licensed.
+## License
+
+[MIT](LICENSE)
