@@ -1,168 +1,99 @@
 # RepoSage
 
-RepoSage indexes a local repository and lets you ask questions about its code, documentation and logs. For example:
+[![tests](https://github.com/kushagragupta-23/RepoSage/actions/workflows/tests.yml/badge.svg)](https://github.com/kushagragupta-23/RepoSage/actions/workflows/tests.yml)
 
-- "How is token expiry configured?"
+Ask a question about a codebase and get an answer that points to the exact files and lines.
+
+RepoSage reads the code, docs, configuration and logs in a repository. It finds the most relevant parts, lets a language model answer from those parts only, and then checks that the sources in the answer were really in the evidence.
+
+Example questions:
+
 - "Which function validates the Bearer header?"
 - "Why could the database connection be timing out?"
-- "Explain the authentication request flow."
+- "How is token expiry configured?"
 
-It retrieves relevant files and symbols before producing an answer with observed evidence, likely causes and source locations. The main notebook follows the instructor's In-Class Labs 1-6 so the steps can be followed during a viva or code walkthrough.
+## What makes it work
 
-## What it indexes
+- **Search built for code.** Keyword search (BM25) and meaning-based search (Chroma) are combined. The keyword side understands names like `validate_bearer_header` and `getUserToken`.
+- **Functions and classes as units.** Python files are parsed, so a question about a function finds that function with its line numbers.
+- **Checked sources.** If the model names a file that isn't in the evidence, the answer says so.
+- **Any public GitHub repository.** Paste a link in the web app and ask about it.
+- **Runs locally or hosted.** It uses Ollama when that is running. Without it, search uses a small built-in model and answers can come from Groq. With no language model at all, you still get the search results.
 
-- It can index a local repository as well as the bundled example repository.
-- Python files are indexed with class and function information from the AST.
-- BM25 handles exact code tokens while Chroma handles semantic matches.
-- Answers keep observed evidence separate from likely causes.
-- Results include source paths, symbols and line metadata.
-- Ollama provides both embeddings and generation.
-- The repository includes CLI, Streamlit, FastAPI and retrieval-evaluation entry points.
+How the parts fit together: [ARCHITECTURE.md](ARCHITECTURE.md)
 
-## Sir-code mapping
+## Try it
 
-| Lab | RepoSage |
-|---|---|
-| 1. LLM Generation Parameters | low `temperature=0.1` |
-| 2. Introduction to LangChain | `init_chat_model` + `ChatPromptTemplate` |
-| 3. Structured Output | Pydantic + `with_structured_output` |
-| 4. RAG | loader -> 1000/200 splitter -> Ollama embeddings -> Chroma -> BM25 + EnsembleRetriever |
-| 5. Advanced RAG | MMR + optional MultiQueryRetriever |
-| 6. RAG With LangGraph | `START -> retrieve -> generate -> END` |
+You need Python 3.10 to 3.13.
 
-See `docs/SIR_CODE_MAPPING.md` for the exact adaptation notes.
-
----
-
-# 1. Requirements
-
-- Python **3.10-3.12**
-- Ollama installed and running
-- A GPU is recommended for `qwen3:8b`, but a smaller Ollama model can be configured in `.env`
-
-# 2. Windows setup
-
-Open PowerShell in this folder:
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\setup_windows.ps1
-```
-
-Or manually:
-
-```powershell
+```bash
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env
-ollama pull qwen3:8b
-ollama pull nomic-embed-text
-python ingest.py
-python doctor.py
-```
-
-
-# 2A. Bundled example data
-
-The repository includes a ready-to-index corpus under `dataset/`:
-
-- `dataset/knowledge_base/demo_repo/` - code, docs, config, logs, incidents and tests
-- `dataset/source_manifest.csv` - source-level metadata and descriptions
-- `dataset/evaluation/evaluation_questions.csv` - 20 labelled retrieval questions
-- `dataset/README.md` - dataset design and usage notes
-
-The default `python ingest.py` command indexes this bundled dataset, so no external download is required for the first demo.
-
-# 3. Run the example
-
-```powershell
-python cli.py "How is token expiry configured?"
-python cli.py "Why could the database connection be timing out?"
-python cli.py "Explain the authentication flow."
-```
-
-# 4. Index another repository
-
-```powershell
-python ingest.py --repo "C:\Users\Kushagra\Desktop\my-project"
-```
-
-RepoSage indexes supported source/doc/log text files and skips `.git`, virtual environments, `node_modules`, common build folders, `.env`, and common SSH-key filenames.
-
-Then ask:
-
-```powershell
-python cli.py "Which files implement authentication?"
-```
-
-# 5. Streamlit app
-
-```powershell
 streamlit run app.py
 ```
 
-The sidebar can point to a repository and rebuild the index. The main screen shows the answer, observed evidence, likely causes, recommended steps, source references and retrieved chunks.
+The app opens with a small example project. The first start downloads the search model (about 80 MB).
 
-# 6. FastAPI
+For written answers, choose one:
 
-```powershell
-uvicorn api:app --reload
+- **Fully local:** install [Ollama](https://ollama.com), then run `ollama pull qwen3:8b` and `ollama pull nomic-embed-text`. A GPU helps. On Windows, `setup_windows.ps1` does the whole setup.
+- **Hosted:** copy `.env.example` to `.env` and add a `GROQ_API_KEY`.
+
+`python doctor.py` shows which models RepoSage will use.
+
+### Command line and API
+
+```bash
+python ingest.py --repo path/to/your/project
+python cli.py "Which files implement authentication?"
+uvicorn api:app                  # docs at http://127.0.0.1:8000/docs
 ```
 
-Open `http://127.0.0.1:8000/docs` for Swagger UI.
+The API can index any folder it is given, so run it only on your own computer.
 
-Example request:
+## How well does the search work?
 
-```json
-POST /ask
-{
-  "question": "Where is JWT expiry configured?"
-}
-```
+`python evaluate.py` asks 20 labelled questions about the example project and checks whether the right file is among the 4 chunks returned.
 
-# 7. Retrieval evaluation
+| Method | Right file found | Right function found | Mean reciprocal rank |
+|---|---|---|---|
+| Similarity | 14 of 20 | 6 of 6 | 0.529 |
+| MMR | 12 of 20 | 6 of 6 | 0.517 |
+| BM25 | 18 of 20 | 6 of 6 | 0.758 |
+| **Hybrid (default)** | **18 of 20** | **6 of 6** | **0.688** |
 
-```powershell
-python evaluate.py
-```
+Mean reciprocal rank is 1.0 when the right file always comes first. Measured with the built-in all-MiniLM-L6-v2 embeddings. Results with `nomic-embed-text` will differ.
 
-This compares **similarity vs MMR vs hybrid** on 20 labelled demo questions and writes:
+This is a small set about one small project, so treat it as a check against regressions and not as a benchmark. BM25 ranks slightly better than hybrid here because many of the questions share words with the code. The evaluation covers search only. It does not score the written answers.
 
-- `evaluation/retrieval_results.csv`
-- `evaluation/retrieval_summary.csv`
+## Put it online for free
 
-Metrics:
+The app is ready for [Streamlit Community Cloud](https://streamlit.io/cloud):
 
-- source hit
-- symbol hit
-- reciprocal rank
+1. Sign in there with GitHub and choose **Create app**.
+2. Pick this repository, the `main` branch and `app.py`. Choose Python 3.12 under the advanced settings.
+3. For written answers, add `GROQ_API_KEY = "your key"` under **Secrets**. Never commit the key.
 
-Do not put a retrieval score on the resume until this script has actually run on Kushagra's final machine/environment.
+A free app goes to sleep after 12 hours without visitors and wakes up when someone opens it. If Groq's free limit is reached, the app shows the search results without a written answer.
 
-# 8. Notebook
+## Tests
 
-Open:
-
-`RepoSage_Sir_Style_RAG.ipynb`
-
-This notebook shows the RAG pipeline in the same order as the six class labs.
-
-# 9. Tests
-
-```powershell
+```bash
 pytest -q
 ```
 
-The unit tests check local repository loading, AST symbol extraction, secret-file exclusion, the evaluation set and notebook structure. Ollama-dependent integration is tested during `ingest.py`, `doctor.py` and the live demo rather than in unit tests.
+The tests cover loading, splitting, rebuilding, every search method, the source check, the API and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
 
-# 10. Demo order
+## Limits
 
-See `DEMO_SCRIPT.md` and `VIVA_QA.md`.
+- It reads code and logs. It can't see what a program does while running.
+- Function-level search is for Python. Other languages are searched as text, and Jupyter notebooks are skipped.
+- The hosted app accepts repositories up to 3,000 chunks.
+- The source check catches invented files and names, not every wrong statement.
 
-## Project limitations
+## Course background
 
-- Static source code does not prove runtime behavior.
-- Retrieval quality depends on what has been indexed.
-- Large monorepos may require more selective indexing/metadata filters.
-- The default chunking is deliberately kept close to Sir's 1000/200 class baseline rather than claiming it is universally optimal for code.
+RepoSage began as a course project, and the pipeline still follows the class labs step by step. [docs/SIR_CODE_MAPPING.md](docs/SIR_CODE_MAPPING.md) shows which lab each part comes from, and [the notebook](RepoSage_Sir_Style_RAG.ipynb) walks through it in the same order.
+
+MIT licensed.
