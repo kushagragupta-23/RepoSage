@@ -22,7 +22,7 @@ The project intentionally keeps Sir's `RecursiveCharacterTextSplitter` baseline 
 It uses an LLM to generate alternate formulations of the same query, retrieves for those variants, and combines evidence. It is useful as an Advanced RAG experiment but is not required for every production request.
 
 ## What does LangGraph add here?
-The final workflow makes retrieval and generation explicit nodes: START -> retrieve -> generate -> END. This mirrors Sir's Lab 6 and can later be expanded with routing or tool nodes.
+The final workflow makes retrieval and generation explicit nodes: START -> retrieve -> generate -> check_sources -> END. The first two mirror Sir's Lab 6. The third compares the sources in the answer with the retrieved evidence and flags any that the model made up.
 
 ## How do you evaluate it?
 The included question set defines an expected source file and, for some questions, an expected Python symbol. The script compares similarity, MMR and hybrid retrieval using source hit, symbol hit and reciprocal rank.
