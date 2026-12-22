@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 
 import requests
 
-from repo_loader import MAX_FILE_BYTES, SUPPORTED_SUFFIXES
+from repo_loader import SUPPORTED_SUFFIXES, max_file_bytes
 
 MAX_DOWNLOAD_BYTES = 30_000_000
 MAX_EXTRACTED_BYTES = 60_000_000
@@ -27,8 +27,8 @@ def parse_github_url(url: str) -> tuple[str, str]:
     return match["owner"], match["name"]
 
 
-def _download_zip(owner: str, name: str) -> bytes:
-    url = f"https://github.com/{owner}/{name}/archive/HEAD.zip"
+def _download_zip(owner: str, name: str, ref: str) -> bytes:
+    url = f"https://github.com/{owner}/{name}/archive/{ref}.zip"
     with requests.get(url, stream=True, timeout=30) as response:
         if response.status_code == 404:
             raise ValueError(f"github.com/{owner}/{name} was not found. It may be private or misspelled.")
@@ -50,7 +50,8 @@ def extract_text_files(zip_bytes: bytes, target: Path) -> int:
             parts = PurePosixPath(member.filename).parts[1:]
             if member.is_dir() or not parts or ".." in parts or "\\" in member.filename:
                 continue
-            if PurePosixPath(parts[-1]).suffix.lower() not in SUPPORTED_SUFFIXES or member.file_size > MAX_FILE_BYTES:
+            suffix = PurePosixPath(parts[-1]).suffix.lower()
+            if suffix not in SUPPORTED_SUFFIXES or member.file_size > max_file_bytes(suffix):
                 continue
             total += member.file_size
             if total > MAX_EXTRACTED_BYTES:
@@ -62,8 +63,11 @@ def extract_text_files(zip_bytes: bytes, target: Path) -> int:
     return written
 
 
-def download_github_repo(url: str, target: Path) -> str:
-    """Download url into target and return its clean address, for links in the answers."""
+def download_github_repo(url: str, target: Path, ref: str = "HEAD") -> str:
+    """Download url into target and return its clean address, for links in the answers.
+
+    ref can be a tag or commit, so that a test always reads the same version of a project.
+    """
     owner, name = parse_github_url(url)
-    extract_text_files(_download_zip(owner, name), target)
+    extract_text_files(_download_zip(owner, name, ref), target)
     return f"https://github.com/{owner}/{name}"

@@ -45,7 +45,7 @@ def test_extraction_keeps_text_files_inside_the_target(tmp_path):
 
 def test_github_repository_is_indexed_without_leaving_files(monkeypatch):
     data = make_zip({"repo-main/src/pay.py": "def refund_invoice(invoice):\n    return -invoice.total\n"})
-    monkeypatch.setattr(github_source, "_download_zip", lambda owner, name: data)
+    monkeypatch.setattr(github_source, "_download_zip", lambda owner, name, ref: data)
     index = rp.build_github_index("https://github.com/owner/repo")
     assert index.info["repo_path"] == "https://github.com/owner/repo"
     docs = rp.retrieve_only("How is an invoice refunded?", index=index)

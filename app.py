@@ -83,10 +83,12 @@ def show_chunk(number: int, doc, repo_path: str) -> None:
     m = doc.metadata
     label = f"{number}. `{line_label(doc)}`"
     if repo_path.startswith("https://github.com/"):
-        label += f" ([open on GitHub]({repo_path}/blob/HEAD/{m['relative_path']}#L{m['line_start']}-L{m['line_end']}))"
+        lines = "" if "cell" in m else f"#L{m['line_start']}-L{m['line_end']}"  # GitHub can't link to a notebook line.
+        label += f" ([open on GitHub]({repo_path}/blob/HEAD/{m['relative_path']}{lines}))"
     st.markdown(label)
     language = {".py": "python", ".js": "javascript", ".ts": "typescript", ".md": "markdown", ".yaml": "yaml"}
-    st.code(doc.page_content, language=language.get(m["suffix"]))
+    is_code_cell = m.get("symbol_type") == "code cell"
+    st.code(doc.page_content, language="python" if is_code_cell else language.get(m["suffix"]))
 
 
 st.set_page_config(page_title="RepoSage", page_icon="🧭", layout="wide")
