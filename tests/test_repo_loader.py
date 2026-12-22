@@ -31,3 +31,35 @@ def test_secret_filename_is_skipped(tmp_path):
     secret = tmp_path / ".env"
     secret.write_text("SECRET=value", encoding="utf-8")
     assert should_index(secret) is False
+
+
+def load_paths(folder):
+    return {d.metadata["relative_path"] for d in load_repository(folder)}
+
+
+def test_repository_inside_a_folder_named_build_is_indexed(tmp_path):
+    repo = tmp_path / "build" / "my-project"
+    (repo / "node_modules").mkdir(parents=True)
+    (repo / "main.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "node_modules" / "lib.js").write_text("var x\n", encoding="utf-8")
+    assert load_paths(repo) == {"main.py"}
+
+
+def test_secrets_are_skipped(tmp_path):
+    (tmp_path / "main.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / ".env.txt").write_text("TOKEN=abc\n", encoding="utf-8")
+    (tmp_path / "secrets.toml").write_text("token = 'abc'\n", encoding="utf-8")
+    (tmp_path / "deploy.txt").write_text("-----BEGIN PRIVATE KEY-----\nabc\n", encoding="utf-8")
+    assert load_paths(tmp_path) == {"main.py"}
+
+
+def test_decorators_belong_to_their_function(tmp_path):
+    (tmp_path / "web.py").write_text('import app\n\n@app.get("/profile")\ndef show():\n    return 1\n', encoding="utf-8")
+    symbol = next(d for d in load_repository(tmp_path) if d.metadata.get("symbol") == "show")
+    assert symbol.page_content.startswith('@app.get("/profile")')
+    assert (symbol.metadata["line_start"], symbol.metadata["line_end"]) == (3, 5)
+
+
+def test_broken_python_is_still_searchable(tmp_path):
+    (tmp_path / "broken.py").write_text("def oops(:\n", encoding="utf-8")
+    assert load_paths(tmp_path) == {"broken.py"}
