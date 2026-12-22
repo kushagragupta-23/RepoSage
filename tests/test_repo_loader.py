@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from repo_loader import load_repository, list_python_symbols, should_index
@@ -63,3 +64,18 @@ def test_decorators_belong_to_their_function(tmp_path):
 def test_broken_python_is_still_searchable(tmp_path):
     (tmp_path / "broken.py").write_text("def oops(:\n", encoding="utf-8")
     assert load_paths(tmp_path) == {"broken.py"}
+
+
+def test_notebook_cells_are_indexed_without_their_outputs(tmp_path):
+    cells = [
+        {"cell_type": "markdown", "source": ["# Churn model\n", "Predict who leaves."]},
+        {"cell_type": "code", "source": "model.fit(X_train, y_train)", "outputs": [{"text": "customer 1234 private"}]},
+        {"cell_type": "code", "source": ""},
+    ]
+    (tmp_path / "churn.ipynb").write_text(json.dumps({"cells": cells}), encoding="utf-8")
+    (tmp_path / "damaged.ipynb").write_text("{not json", encoding="utf-8")
+
+    docs = load_repository(tmp_path)
+    assert [(d.metadata["cell"], d.metadata["symbol_type"]) for d in docs] == [(1, "markdown cell"), (2, "code cell")]
+    assert docs[0].page_content == "# Churn model\nPredict who leaves."
+    assert "private" not in str(docs)

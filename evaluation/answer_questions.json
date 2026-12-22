@@ -1,0 +1,18 @@
+[
+  {"id": "A01", "question": "How long are access tokens valid by default, and how is that configured?", "source": "src/config.py|docs/architecture.md|docs/troubleshooting.md", "facts": [["30 minutes", "30-minute", "30 min"], ["ACCESS_TOKEN_EXPIRE_MINUTES"]]},
+  {"id": "A02", "question": "Which function validates the Bearer header, and what happens when the prefix is missing?", "source": "src/auth.py", "facts": [["validate_bearer_header"], ["ValueError", "Missing or invalid Bearer token"]]},
+  {"id": "A03", "question": "Which algorithm is used for access tokens?", "source": "src/config.py|config/settings.yaml|src/auth.py|logs/app.log", "facts": [["HS256"]]},
+  {"id": "A04", "question": "What is the default database pool size and which environment variable changes it?", "source": "src/config.py|docs/troubleshooting.md", "facts": [["5"], ["DB_POOL_SIZE"]]},
+  {"id": "A05", "question": "Why did profile requests fail during the load test in Incident 001?", "source": "incidents/incident_001.md", "facts": [["pool"], ["concurrent", "concurrency"]]},
+  {"id": "A06", "question": "How was Incident 001 resolved?", "source": "incidents/incident_001.md", "facts": [["concurrency"], ["monitoring", "monitor"]]},
+  {"id": "A07", "question": "What should I check first when the database times out?", "source": "docs/troubleshooting.md", "facts": [["DATABASE_URL"]]},
+  {"id": "A08", "question": "How does the service compare password hashes?", "source": "src/security.py", "facts": [["compare_digest"]]},
+  {"id": "A09", "question": "What happens when an inactive user opens a protected resource?", "source": "src/user_service.py", "facts": [["PermissionError"]]},
+  {"id": "A10", "question": "What does the deployment guide say about storing secrets?", "source": "docs/deployment.md", "facts": [["environment"], [".env"]]},
+  {"id": "A11", "question": "How many API workers did the deployment log report?", "source": "logs/deployment.log", "facts": [["4", "four"]]},
+  {"id": "A12", "question": "Should I hard-code a longer token expiry in auth.py?", "source": "docs/troubleshooting.md", "facts": [["environment"]]},
+  {"id": "A13", "question": "Which cloud region is the service deployed in?", "source": "", "facts": []},
+  {"id": "A14", "question": "How does the service process credit card refunds?", "source": "", "facts": []},
+  {"id": "A15", "question": "Which message queue does the service use?", "source": "", "facts": []},
+  {"id": "A16", "question": "Who is on call for this service this week?", "source": "", "facts": []}
+]

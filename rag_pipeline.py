@@ -237,10 +237,10 @@ def build_index(
     return index
 
 
-def build_github_index(url: str, **options) -> RepoIndex:
+def build_github_index(url: str, ref: str = "HEAD", **options) -> RepoIndex:
     """Index a public GitHub repository in memory. The downloaded files are removed afterwards."""
     with tempfile.TemporaryDirectory(prefix="reposage-") as folder:
-        clean_url = download_github_repo(url, Path(folder))
+        clean_url = download_github_repo(url, Path(folder), ref)
         index = build_index(folder, **options)
     index.info["repo_path"] = clean_url
     return index
@@ -398,7 +398,8 @@ def retrieve_only(question: str, method: str = "hybrid", index: RepoIndex | None
 
 def line_label(doc: Document) -> str:
     m = doc.metadata
-    return f"{m.get('relative_path')}:{m.get('line_start')}-{m.get('line_end')}"
+    cell = f" cell {m['cell']}, lines " if "cell" in m else ":"
+    return f"{m.get('relative_path')}{cell}{m.get('line_start')}-{m.get('line_end')}"
 
 
 def format_docs(docs: list[Document]) -> str:
@@ -440,7 +441,7 @@ reposage_prompt = ChatPromptTemplate([
 
 def evidence_only_answer(docs: list[Document], reason: str) -> RepoSageResponse:
     """Show what was found when no language model can write an answer. Nothing here is generated."""
-    found = [f"{line_label(d)} ({d.metadata['symbol']})" if d.metadata.get("symbol") else line_label(d) for d in docs]
+    found = [f"{line_label(d)} ({d.metadata['symbol']})" if d.metadata.get("symbol") and "cell" not in d.metadata else line_label(d) for d in docs]
     return RepoSageResponse(
         answer=f"{reason} These are the most relevant places in the repository, best match first.",
         observed_evidence=found,
@@ -522,21 +523,29 @@ def ask(question: str, method: str = "hybrid", index: RepoIndex | None = None):
 # Evaluation
 # ---------------------------------------------------------------------------
 
-def evaluate_retrieval(method: str = "hybrid", index: RepoIndex | None = None) -> pd.DataFrame:
-    """Score one method on the labelled questions, which are about the bundled demo repository."""
+def evaluate_retrieval(
+    method: str = "hybrid", index: RepoIndex | None = None, questions_file: Path = EVAL_FILE,
+) -> pd.DataFrame:
+    """Score one method on labelled questions. A label can list several right answers, separated by |."""
     index = index or build_index(DEMO_REPO)
-    questions = pd.read_csv(EVAL_FILE, keep_default_na=False)
+    questions = pd.read_csv(questions_file, keep_default_na=False)
+    retriever = select_retriever(method, index)
     rows = []
     for _, row in questions.iterrows():
-        docs = retrieve_only(row["question"], method, index)
+        docs = retriever.invoke(row["question"])
         paths = [d.metadata["relative_path"] for d in docs]
-        ranks = [rank for rank, path in enumerate(paths, 1) if path == row["expected_source"]]
-        # Most questions have no expected symbol. They stay empty so they don't raise the average.
+        right_files = row["expected_source"].split("|")
+        ranks = [rank for rank, path in enumerate(paths, 1) if path in right_files]
+        # Many questions have no expected symbol. They stay empty so they don't raise the average.
         symbol_hit = None
         if row["expected_symbol"]:
-            symbol_hit = int(row["expected_symbol"] in [d.metadata.get("symbol") for d in docs])
+            right_symbols = row["expected_symbol"].split("|")
+            symbol_hit = int(any(
+                d.metadata["relative_path"] in right_files and d.metadata.get("symbol") in right_symbols for d in docs
+            ))
         rows.append({
             "question_id": row["question_id"],
+            "kind": row.get("kind", ""),
             "method": method,
             "question": row["question"],
             "expected_source": row["expected_source"],

@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from langchain_core.documents import Document
 
@@ -146,6 +148,13 @@ def test_evaluation_does_not_hide_errors(demo_index, monkeypatch):
     def broken(*args, **kwargs):
         raise ConnectionError("model stopped")
 
-    monkeypatch.setattr(rp, "retrieve_only", broken)
+    monkeypatch.setattr(rp.BM25Retriever, "invoke", broken)
     with pytest.raises(ConnectionError):
         rp.evaluate_retrieval("hybrid", demo_index)
+
+
+def test_notebook_answers_name_the_cell(tmp_path):
+    cells = [{"cell_type": "code", "source": "import pandas"}, {"cell_type": "code", "source": "model.fit(X_train, y_train)"}]
+    (tmp_path / "churn.ipynb").write_text(json.dumps({"cells": cells}), encoding="utf-8")
+    answer, _ = rp.ask("Where is the model fit on X_train?", index=rp.build_index(tmp_path))
+    assert answer.source_references[0] == "churn.ipynb cell 2, lines 1-1"

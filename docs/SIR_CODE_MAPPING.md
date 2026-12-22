@@ -21,5 +21,6 @@ RepoSage deliberately keeps the course pattern visible.
 6. A BM25 tokenizer that splits identifiers such as `validate_bearer_header` into words.
 7. A `check_sources` graph node that flags sources the model named but never received.
 8. A small built-in embedding model and optional Groq answers, so the app also runs without Ollama.
+9. Notebook cells as documents, and scores for both the search and the written answers.
 
 These additions do not replace the class RAG pipeline; they adapt the input data and product surface to the codebase-debugging use case.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import os
 from pathlib import Path
 from typing import Iterator
@@ -15,7 +16,8 @@ TEXT_SUFFIXES = {
     ".md", ".rst", ".txt", ".log", ".sql", ".json", ".yaml", ".yml", ".toml",
     ".ini", ".cfg", ".sh", ".ps1", ".html", ".css",
 }
-SUPPORTED_SUFFIXES = CODE_SUFFIXES | TEXT_SUFFIXES
+NOTEBOOK_SUFFIX = ".ipynb"
+SUPPORTED_SUFFIXES = CODE_SUFFIXES | TEXT_SUFFIXES | {NOTEBOOK_SUFFIX}
 
 SKIP_DIRS = {
     ".git", ".venv", "venv", "node_modules", "dist", "build", "__pycache__",
@@ -30,6 +32,11 @@ SKIP_FILENAMES = {
 }
 PRIVATE_KEY_MARKER = "PRIVATE KEY-----"
 MAX_FILE_BYTES = 750_000
+MAX_NOTEBOOK_BYTES = 10_000_000  # Saved charts make notebooks big, but only the cells are read.
+
+
+def max_file_bytes(suffix: str) -> int:
+    return MAX_NOTEBOOK_BYTES if suffix.lower() == NOTEBOOK_SUFFIX else MAX_FILE_BYTES
 
 
 def _safe_relative(path: Path, repo_root: Path) -> str:
@@ -45,7 +52,7 @@ def _base_metadata(path: Path, repo_root: Path) -> dict:
         "relative_path": _safe_relative(path, repo_root),
         "category": path.parent.name,
         "suffix": path.suffix.lower(),
-        "document_type": "code" if path.suffix.lower() in CODE_SUFFIXES else "documentation",
+        "document_type": "code" if path.suffix.lower() in CODE_SUFFIXES | {NOTEBOOK_SUFFIX} else "documentation",
     }
 
 
@@ -81,6 +88,24 @@ def python_symbol_documents(text: str, base: dict) -> list[Document]:
     return docs
 
 
+def notebook_cell_documents(text: str, base: dict) -> list[Document]:
+    """One document per notebook cell. Line numbers count from the top of the cell, as Jupyter shows them.
+
+    Saved outputs are left out: they are mostly pictures and tables, and can hold private data.
+    """
+    try:
+        cells = json.loads(text)["cells"]
+        sources = [(cell["cell_type"], "".join(cell["source"])) for cell in cells]
+    except (ValueError, KeyError, TypeError):
+        return []  # Not a notebook in the current format.
+    return [
+        Document(page_content=source, metadata={
+            **base, "symbol_type": f"{kind} cell", "symbol": f"cell {number}", "cell": number, "line_start": 1,
+        })
+        for number, (kind, source) in enumerate(sources, 1) if source.strip()
+    ]
+
+
 def should_index(path: Path, repo_root: Path | None = None) -> bool:
     name = path.name.lower()
     if name in SKIP_FILENAMES or name == ".env" or name.startswith(".env."):
@@ -93,7 +118,7 @@ def should_index(path: Path, repo_root: Path | None = None) -> bool:
     if any(part in SKIP_DIRS for part in parts):
         return False
     try:
-        return path.stat().st_size <= MAX_FILE_BYTES
+        return path.stat().st_size <= max_file_bytes(path.suffix)
     except OSError:
         return False
 
@@ -124,6 +149,8 @@ def load_repository(repo_path: str | Path) -> list[Document]:
         base = _base_metadata(path, repo_root)
         if path.suffix.lower() == ".py":
             docs.extend(python_symbol_documents(text, base))
+        elif path.suffix.lower() == NOTEBOOK_SUFFIX:
+            docs.extend(notebook_cell_documents(text, base))
         else:
             docs.append(Document(page_content=text, metadata={**base, "line_start": 1}))
     return docs
