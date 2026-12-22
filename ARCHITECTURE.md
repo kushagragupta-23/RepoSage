@@ -21,7 +21,7 @@ exact names, code-aware words     meaning (Ollama or built-in MiniLM)
                         |
 LangGraph: START -> retrieve -> generate -> check_sources -> END
                         |
-        CLI / Streamlit app / FastAPI
+        CLI / Streamlit app / FastAPI        (the MCP server uses only the search)
 ```
 
 ## Why hybrid retrieval?
@@ -55,6 +55,10 @@ The model returns a fixed structure (Pydantic). `check_sources` then compares ev
 `evaluate.py` scores the search and `evaluate_answers.py` scores the written answers. They are separate because a wrong answer has two possible causes: the search missed the right file, or the model misread it. The answer score records whether the right file was retrieved, so the two can be told apart.
 
 The answer score uses text rules (is this fact in the answer?) and not a second language model as judge. That makes it free and repeatable. The cost is that a right answer in unexpected words can be marked wrong.
+
+## The MCP server
+
+`mcp_server.py` offers the search to AI coding tools, and leaves the answer to the model they already use. It is a separate file with its own requirements, because the MCP package needs Python 3.11 and the rest of RepoSage still runs on 3.10. It can't change files, it refuses paths outside the indexed repository, and it tells the tool that results are data and not instructions.
 
 ## Privacy and safety
 

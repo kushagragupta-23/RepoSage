@@ -60,6 +60,7 @@ The design choices are explained in [ARCHITECTURE.md](ARCHITECTURE.md).
 | `ranking.py` | Puts the best search results first |
 | `github_source.py` | Downloads a public repository safely |
 | `app.py`, `cli.py`, `api.py` | Web app, command line and HTTP API |
+| `mcp_server.py` | Lets AI coding tools use the search |
 | `evaluate.py`, `evaluate_answers.py` | Score the search and the written answers |
 
 <a id="try-it"></a>
@@ -93,6 +94,30 @@ uvicorn api:app                  # docs at http://127.0.0.1:8000/docs
 ```
 
 The API can index any folder it is given, so run it only on your own computer.
+
+### Inside an AI coding tool
+
+RepoSage can also be an [MCP](https://modelcontextprotocol.io) server. Then the assistant in your editor can search the repository you indexed. This part is optional and needs Python 3.11 or newer.
+
+```bash
+pip install -r requirements-mcp.txt
+python ingest.py --repo path/to/your/project
+```
+
+For Cursor, put this in `.cursor/mcp.json`, with your own paths. VS Code uses `.vscode/mcp.json` and the word `servers` in place of `mcpServers`.
+
+```json
+{
+  "mcpServers": {
+    "reposage": {
+      "command": "path/to/RepoSage/.venv/bin/python",
+      "args": ["path/to/RepoSage/mcp_server.py"]
+    }
+  }
+}
+```
+
+On Windows the command ends in `.venv\\Scripts\\python.exe`. The assistant gets two tools: `search_code` finds the best parts for a question, and `list_symbols` lists the functions in a file. Both only read. The text they return goes to the model your editor uses.
 
 <a id="results"></a>
 
@@ -163,7 +188,7 @@ A free app goes to sleep after 12 hours without visitors and wakes up when someo
 pytest -q
 ```
 
-The tests cover loading, splitting, rebuilding, every search method, each ordering rule, the source check, the answer scoring, the API and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
+The tests cover loading, splitting, rebuilding, every search method, each ordering rule, the source check, the answer scoring, the API, the MCP server and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
 
 <a id="limits"></a>
 
