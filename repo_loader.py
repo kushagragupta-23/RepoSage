@@ -62,29 +62,43 @@ def _first_line(node: ast.AST) -> int:
 
 
 def python_symbol_documents(text: str, base: dict) -> list[Document]:
-    """Project-specific addition: create class/function units with AST while retaining the full file."""
-    docs = [Document(page_content=text, metadata={**base, "symbol_type": "file", "symbol": base["source"], "line_start": 1})]
-    try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError):
-        return docs  # Broken Python is still searchable as plain text.
+    """Split a Python file so that every line is in exactly one document.
 
+    Each function and method is one document. A class keeps its header and attributes, and the code
+    between functions, such as imports and constants, belongs to the file.
+    """
     # split("\n") and not splitlines(): ast only counts \n as a new line.
     lines = text.split("\n")
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            continue
-        start, end = _first_line(node), node.end_lineno
-        docs.append(Document(
-            page_content="\n".join(lines[start - 1:end]),
-            metadata={
-                **base,
-                "symbol_type": type(node).__name__,
-                "symbol": node.name,
-                "line_start": start,
-                "line_end": end,
-            },
-        ))
+    docs: list[Document] = []
+
+    def add(start: int, end: int, name: str, kind: str) -> None:
+        content = "\n".join(lines[start - 1:end])
+        if content.strip():
+            docs.append(Document(page_content=content, metadata={
+                **base, "symbol": name, "symbol_type": kind, "line_start": start, "line_end": end,
+            }))
+
+    def walk(nodes: list[ast.stmt], start: int, end: int, name: str, kind: str) -> None:
+        """Add the documents for lines start to end, which hold nodes and belong to name."""
+        for node in nodes:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            first = _first_line(node)
+            if first > start:
+                add(start, first - 1, name, kind)
+            if isinstance(node, ast.ClassDef):
+                walk(node.body, first, node.end_lineno, node.name, "ClassDef")
+            else:
+                add(first, node.end_lineno, node.name, type(node).__name__)
+            start = node.end_lineno + 1
+        if start <= end:
+            add(start, end, name, kind)
+
+    try:
+        body = ast.parse(text).body
+    except (SyntaxError, ValueError):
+        body = []  # Broken Python is still searchable as plain text.
+    walk(body, 1, len(lines), base["source"], "file")
     return docs
 
 

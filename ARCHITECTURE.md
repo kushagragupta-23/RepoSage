@@ -3,7 +3,7 @@
 ```text
 Local folder  or  public GitHub link (downloaded as a zip, then deleted)
         |
-Loader: text files + one extra document per Python function/class (AST)
+Loader: text files, with Python split into functions and classes (AST)
         + one document per Jupyter notebook cell
         |
 RecursiveCharacterTextSplitter (1000 characters, 200 overlap) + real line numbers
@@ -13,7 +13,9 @@ RecursiveCharacterTextSplitter (1000 characters, 200 overlap) + real line number
 BM25 index                        Embeddings -> Chroma
 exact names, code-aware words     meaning (Ollama or built-in MiniLM)
         |                               |
-        +--- EnsembleRetriever (0.7 / 0.3) ---+
+        +-------- 20 chunks each -------+
+                        |
+     merge (reciprocal rank fusion) + rules in ranking.py
                         |
                  best 4 chunks
                         |
@@ -27,6 +29,18 @@ LangGraph: START -> retrieve -> generate -> check_sources -> END
 Code questions often contain exact names (`ACCESS_TOKEN_EXPIRE_MINUTES`, function names, error strings), where BM25 is strong. Embeddings help when the question describes the same idea in other words.
 
 BM25 normally splits text at spaces, so `validate_bearer_header(authorization)` would be one word that no question contains. `code_tokens` splits identifiers into their parts and keeps the full name too.
+
+## Why each line is stored once
+
+An earlier version kept the whole file, each class and each function, so one line could be in three chunks. The 4 places in the evidence then often showed the same code. Now a function or method is one document, a class keeps its header and attributes, and everything between functions belongs to the file. Every line has exactly one place, and an index of Flask is 44% smaller.
+
+## Why rules on top of the merged results?
+
+A search score says how well the words or the meaning fit. It doesn't know that `tests/` rarely answers "how does this work?", or that a question about sessions is probably about `sessions.py`. `ranking.py` adds that in six short rules, each with its own test. They need no extra model, so they cost almost no time.
+
+The ideas and the numbers in the first five rules come from [Semble](https://github.com/MinishLab/semble) (MIT licence). The sixth keeps a chunk that both searches put in their first two places, because on a small project the other rules could push out an obvious answer.
+
+LangChain's `EnsembleRetriever` merges two lists in the same way, but it hides the scores that the rules need.
 
 ## Rebuilding an index
 

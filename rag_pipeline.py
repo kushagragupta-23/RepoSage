@@ -8,7 +8,7 @@ import sys
 import tempfile
 import weakref
 from dataclasses import dataclass, field
-from functools import lru_cache, partial
+from functools import cached_property, lru_cache, partial
 from pathlib import Path
 from typing import Callable, List
 from uuid import uuid4
@@ -19,6 +19,7 @@ if sqlite3.sqlite_version_info < (3, 35):
     import pysqlite3
     sys.modules["sqlite3"] = pysqlite3
 
+import numpy as np
 import pandas as pd
 import requests
 from chromadb.config import Settings
@@ -38,13 +39,13 @@ from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableLambda
-from langchain.retrievers import EnsembleRetriever
 # Sir Lab 5 pattern
 from langchain.retrievers.multi_query import MultiQueryRetriever
 # Sir Lab 6 pattern
 from langgraph.graph import START, StateGraph, END
 
 from github_source import download_github_repo
+from ranking import rank
 from repo_loader import load_repository, list_python_symbols
 
 load_dotenv(override=True)
@@ -66,6 +67,7 @@ LOCAL_EMBED_MODEL = "all-MiniLM-L6-v2"
 
 METHODS = ("hybrid", "bm25", "similarity", "mmr", "multiquery")
 ADD_BATCH_SIZE = 256
+CANDIDATES = 20  # How many results each search suggests before the best ones are picked.
 
 
 class IndexNotBuiltError(RuntimeError):
@@ -129,14 +131,35 @@ def get_llm():
 def _minilm():
     """Load the model once, because every copy takes a few hundred MB of memory."""
     from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
-    return ONNXMiniLM_L6_V2()
+    model = ONNXMiniLM_L6_V2()
+    model._download_model_if_not_exists()
+    # Chroma pads every text to 256 tokens. Padding to the longest text of the batch gives the
+    # same vectors with less work.
+    model.tokenizer.enable_padding(pad_id=0, pad_token="[PAD]")
+    return model
 
 
 class LocalEmbeddings(Embeddings):
-    """Small MiniLM model that Chroma runs on the CPU. No Ollama, GPU or API key needed."""
+    """Small MiniLM model that runs on the CPU. No Ollama, GPU or API key needed."""
+
+    BATCH = 32
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return [vector.tolist() for vector in _minilm()(texts)]
+        model = _minilm()
+        vectors: list = [None] * len(texts)
+        by_length = sorted(range(len(texts)), key=lambda i: len(texts[i]))  # Similar lengths need little padding.
+        for start in range(0, len(texts), self.BATCH):
+            ids = by_length[start:start + self.BATCH]
+            encoded = model.tokenizer.encode_batch([texts[i] for i in ids])
+            tokens = np.array([e.ids for e in encoded], dtype=np.int64)
+            mask = np.array([e.attention_mask for e in encoded], dtype=np.int64)
+            hidden = model.model.run(None, {
+                "input_ids": tokens, "attention_mask": mask, "token_type_ids": np.zeros_like(tokens),
+            })[0]
+            mean = (hidden * mask[:, :, None]).sum(axis=1) / mask.sum(axis=1, keepdims=True)
+            for i, vector in zip(ids, mean / np.linalg.norm(mean, axis=1, keepdims=True)):
+                vectors[i] = vector.tolist()
+        return vectors
 
     def embed_query(self, text: str) -> list[float]:
         return self.embed_documents([text])[0]
@@ -183,6 +206,11 @@ class RepoIndex:
     store: Chroma
     splits: list[Document]
     info: dict = field(default_factory=dict)
+
+    @cached_property
+    def bm25(self) -> BM25Okapi:
+        """The keyword index. It is quick to build, so it is made once when first needed and not saved."""
+        return BM25Okapi([code_tokens(_bm25_text(doc)) for doc in self.splits])
 
 
 def _open_store(collection: str, provider: str, persist_dir: Path | None) -> Chroma:
@@ -232,8 +260,9 @@ def build_index(
         "collection": collection,
     })
     if persist_dir is None:
-        # Free the memory of a temporary index once nothing uses it any more.
-        weakref.finalize(index, store.delete_collection).atexit = False
+        # Free the memory of a temporary index once nothing uses it any more. This watches the store and
+        # not the index, because a retriever keeps the store and can outlive the index.
+        weakref.finalize(store, store._client.delete_collection, collection).atexit = False
     return index
 
 
@@ -345,25 +374,29 @@ def get_mmr_retriever(k: int = TOP_K, index: RepoIndex | None = None):
 
 def get_bm25_retriever(k: int = TOP_K, index: RepoIndex | None = None):
     index = index or open_saved_index()
-    return BM25Retriever(
-        vectorizer=BM25Okapi([code_tokens(_bm25_text(doc)) for doc in index.splits]),
-        docs=index.splits,
-        k=k,
-        preprocess_func=code_tokens,
-    )
+    return BM25Retriever(vectorizer=index.bm25, docs=index.splits, k=k, preprocess_func=code_tokens)
 
 
 def get_hybrid_retriever(k: int = TOP_K, index: RepoIndex | None = None):
+    """BM25 and Chroma together, as in Sir Lab 4, and then ordered by the rules in ranking.py.
+
+    Sir Lab 4 merges the two with EnsembleRetriever. That class hides its scores, which the rules need.
+    """
     index = index or open_saved_index()
-    # Sir Lab 4: BM25 + Chroma using EnsembleRetriever and the same 0.7/0.3 weighting idea.
-    # Each side suggests more than k chunks; the best k after merging are kept, so hybrid
-    # returns as many chunks as the other methods and the comparison between them is fair.
-    ensemble = EnsembleRetriever(
-        retrievers=[get_bm25_retriever(k * 3, index), get_similarity_retriever(k * 3, index)],
-        weights=[0.7, 0.3],
-        id_key="chunk_id",
-    )
-    return ensemble | RunnableLambda(lambda docs: docs[:k])
+
+    def search(question: str) -> list[Document]:
+        # Chroma returns equally good chunks in any order. Sorting them gives the same answer every time.
+        by_meaning = [
+            (distance, doc.metadata["chunk_id"])
+            for doc, distance in index.store.similarity_search_with_score(question, k=CANDIDATES)
+        ]
+        lists = [
+            get_bm25_retriever(CANDIDATES, index).invoke(question),
+            [index.splits[i] for _, i in sorted(by_meaning)],
+        ]
+        return rank(question, lists, index.splits, k, code_tokens)
+
+    return RunnableLambda(search)
 
 
 def get_multiquery_retriever(k: int = TOP_K, index: RepoIndex | None = None):
@@ -524,11 +557,12 @@ def ask(question: str, method: str = "hybrid", index: RepoIndex | None = None):
 # ---------------------------------------------------------------------------
 
 def evaluate_retrieval(
-    method: str = "hybrid", index: RepoIndex | None = None, questions_file: Path = EVAL_FILE,
+    method: str = "hybrid", index: RepoIndex | None = None, questions: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Score one method on labelled questions. A label can list several right answers, separated by |."""
     index = index or build_index(DEMO_REPO)
-    questions = pd.read_csv(questions_file, keep_default_na=False)
+    if questions is None:
+        questions = pd.read_csv(EVAL_FILE, keep_default_na=False)
     retriever = select_retriever(method, index)
     rows = []
     for _, row in questions.iterrows():

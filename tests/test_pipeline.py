@@ -1,4 +1,6 @@
+import gc
 import json
+from collections import Counter
 
 import pytest
 from langchain_core.documents import Document
@@ -14,22 +16,46 @@ def paths(docs):
 
 # --- splitting -------------------------------------------------------------
 
-def test_every_chunk_points_at_its_real_lines(tmp_path):
-    functions = "\n\n".join(f"def step_{i}(value):\n    # comment for step {i}\n    return value + {i}" for i in range(120))
-    methods = "\n\n".join(f"    def run_{i}(self):\n        return {i}" for i in range(60))
-    source = f"import os\n\n{functions}\n\n\nclass Big:\n{methods}\n"
+def test_every_line_of_a_python_file_is_indexed_once_and_with_its_real_number(tmp_path):
+    functions = "\n\n".join(f"@decorated\ndef step_{i}(value):\n    # comment for step {i}\n    return value + {i}" for i in range(40))
+    long_method = "    def run(self):\n" + "\n".join(f"        self.value_{i} = {i}" for i in range(200))
+    source = (f'"""About this file."""\nimport os\n\n{functions}\n\nLIMIT = 5\n\n\nclass Big:\n    """A big class."""\n'
+              f"    size = 1\n\n{long_method}\n\n    size_after = 2\n\n\nprint(LIMIT)\n")
     (tmp_path / "long.py").write_text(source, encoding="utf-8")
     lines = source.split("\n")
 
-    splits = rp.split_documents(rp.load_repository(tmp_path))
-    assert len([s for s in splits if s.metadata["symbol"] == "long.py"]) > 5
-    assert len([s for s in splits if s.metadata["symbol"] == "Big"]) > 1
+    documents = rp.load_repository(tmp_path)
+    covered = Counter(n for d in documents for n in range(d.metadata["line_start"], d.metadata["line_end"] + 1))
+    assert all(covered[n] == 1 for n, line in enumerate(lines, 1) if line.strip())
+    of = {name: [d for d in documents if d.metadata["symbol"] == name] for name in ("long.py", "step_7", "Big", "run")}
+    assert ["LIMIT = 5" in d.page_content for d in of["long.py"]] == [False, True, False]
+    assert of["step_7"][0].page_content.startswith("@decorated")
+    assert ["size" in d.page_content for d in of["Big"]] == [True, True]
+
+    splits = rp.split_documents(documents)
+    assert len([s for s in splits if s.metadata["symbol"] == "run"]) > 3
     for split in splits:
         start, end = split.metadata["line_start"], split.metadata["line_end"]
         assert split.page_content.strip() in "\n".join(lines[start - 1:end])
 
 
 # --- building and rebuilding the index --------------------------------------
+
+@pytest.mark.parametrize("method", ["hybrid", "similarity", "mmr", "bm25"])
+def test_a_retriever_keeps_working_after_its_index_goes_out_of_sight(method):
+    retriever = rp.select_retriever(method, rp.build_index(rp.DEMO_REPO))
+    gc.collect()
+    assert retriever.invoke(QUESTION)
+
+
+def test_a_temporary_index_is_removed_once_nothing_uses_it():
+    index = rp.build_index(rp.DEMO_REPO)
+    client, name = index.store._client, index.info["collection"]
+    assert name in [c.name for c in client.list_collections()]
+    del index
+    gc.collect()
+    assert name not in [c.name for c in client.list_collections()]
+
 
 def test_index_can_be_rebuilt_while_the_app_is_running(tmp_path):
     other = tmp_path / "other"

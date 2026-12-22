@@ -1,0 +1,5 @@
+method,embedding_model,source_hit,symbol_hit,reciprocal_rank
+similarity,all-MiniLM-L6-v2,0.768,,0.58
+mmr,all-MiniLM-L6-v2,0.695,,0.567
+bm25,all-MiniLM-L6-v2,0.573,,0.404
+hybrid,all-MiniLM-L6-v2,0.902,,0.711

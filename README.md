@@ -17,13 +17,13 @@
 New to a codebase, you spend the first hours finding out where things are. RepoSage reads the code, docs, logs and notebooks for you, answers your question from the parts that matter, and checks that every source it names is real.
 
 ```text
-$ python cli.py "How are passwords verified?"
+$ python cli.py "Which function stops inactive users?"
 
 OBSERVED EVIDENCE
-- src/security.py:9-11 (verify_password)
-- src/security.py:5-6 (hash_password)
-- src/security.py:1-11 (security.py)
-- tests/test_auth.py:8-14 (test_validate_bearer_header_rejects_missing_prefix)
+- src/user_service.py:17-20 (require_active_user)
+- src/auth.py:5-14 (create_access_token)
+- docs/api_reference.md:1-9
+- src/user_service.py:10-14 (get_user_by_id)
 ```
 
 <sub>Real output on the bundled example, shortened, with no language model connected. With one, you also get a written answer.</sub>
@@ -35,7 +35,7 @@ OBSERVED EVIDENCE
 <table>
 <tr>
 <td width="33%" valign="top"><img src="docs/assets/icons/search.svg" width="48" alt=""><br><b>Search built for code</b><br>Keywords and meaning together. It knows that <code>validate_bearer_header</code> is about validating a header.</td>
-<td width="33%" valign="top"><img src="docs/assets/icons/function.svg" width="48" alt=""><br><b>Functions, not just files</b><br>Python is parsed, so a question about a function finds that function and its line numbers.</td>
+<td width="33%" valign="top"><img src="docs/assets/icons/function.svg" width="48" alt=""><br><b>Functions, not just files</b><br>Python is parsed, so a question about a function can find that function and its line numbers.</td>
 <td width="33%" valign="top"><img src="docs/assets/icons/shield.svg" width="48" alt=""><br><b>Checked sources</b><br>If the model names a file that isn't in the evidence, the answer says so.</td>
 </tr>
 <tr>
@@ -57,6 +57,7 @@ The design choices are explained in [ARCHITECTURE.md](ARCHITECTURE.md).
 |---|---|
 | `repo_loader.py` | Reads files, functions, classes and notebook cells, and skips secrets |
 | `rag_pipeline.py` | Splitting, indexing, search, answering and the source check |
+| `ranking.py` | Puts the best search results first |
 | `github_source.py` | Downloads a public repository safely |
 | `app.py`, `cli.py`, `api.py` | Web app, command line and HTTP API |
 | `evaluate.py`, `evaluate_answers.py` | Score the search and the written answers |
@@ -86,7 +87,7 @@ For written answers, choose one:
 ### On the command line, or as an API
 
 ```bash
-python ingest.py --repo path/to/your/project
+python ingest.py --repo path/to/your/project    # again after you update RepoSage
 python cli.py "Which files implement authentication?"
 uvicorn api:app                  # docs at http://127.0.0.1:8000/docs
 ```
@@ -97,32 +98,39 @@ The API can index any folder it is given, so run it only on your own computer.
 
 ## <img src="docs/assets/icons/chart.svg" width="34" align="top" alt=""> Results
 
-<p align="center"><img src="docs/assets/results.svg" width="100%" alt="Right file found in the top 4 results on 50 questions about Flask: RepoSage hybrid 40, keyword only 37, meaning only 34, hybrid with ordinary word splitting 20"></p>
+<p align="center"><img src="docs/assets/results.svg" width="100%" alt="Right file found in the top 4 results on 50 questions about Flask: RepoSage 44, without the ordering rules 41, meaning only 39, keyword only 38"></p>
 
 ### Search
 
-The harder test has 50 questions about [Flask](https://github.com/pallets/flask) 3.1.0, about 3,700 chunks of real code, docs and tests. It checks whether a right file is among the 4 chunks returned. The questions were written before the search was run on them, and the search was not adjusted afterwards.
+Each test asks whether a right file is among the 4 parts that are returned.
 
-| Method | Right file found | Right function found | Mean reciprocal rank |
-|---|---|---|---|
-| Similarity | 34 of 50 | 20 of 35 | 0.548 |
-| MMR | 34 of 50 | 11 of 35 | 0.550 |
-| BM25 | 37 of 50 | 19 of 35 | 0.612 |
-| **Hybrid (default)** | **40 of 50** | **23 of 35** | **0.625** |
+| Questions | Keywords only | Meaning only | RepoSage | Previous version |
+|---|---|---|---|---|
+| [Flask](https://github.com/pallets/flask) 3.1.0, 50 questions | 38 | 39 | **44** | 40 |
+| requests, httpx, starlette and click, 82 questions | 47 | 63 | **74** | 44 |
+| The bundled example, 20 questions | 18 | 13 | **19** | 18 |
 
-Hybrid search finds more right files than either half alone. Splitting names like `validate_bearer_header` into words matters most: with LangChain's default splitting at spaces, the same hybrid search finds only 20 of 50. By kind of question, it found:
+What changed since the previous version:
 
-- 17 of 17 when the question names a function or class
-- 14 of 15 when the answer is in the docs
-- 9 of 18 when the question describes code in other words, which is the weak spot
+- **No repeated lines:** each line of Python is stored once, in the function or class it belongs to. Flask went from 3,669 parts to 2,067, so the results repeat less. Together with quicker embedding, indexing requests dropped from 58 to 23 seconds on the same computer.
+- **Ordering rules:** the two searches suggest 20 parts each, and a few plain rules in [`ranking.py`](ranking.py) pick the best 4. For example, a file whose name is in the question moves up, and tests move down.
 
-On the small bundled example, hybrid finds the right file for 18 of 20 questions. GitHub Actions uses that set to catch changes that make search worse.
+How far to trust these numbers:
 
-Mean reciprocal rank is 1.0 when a right file always comes first. All numbers use the built-in all-MiniLM-L6-v2 embeddings. Results with `nomic-embed-text` will differ.
+- The Flask questions were written before any search was run on them. Four more right answers out of 50 could still be luck.
+- Several versions of the search were compared on these same questions, so small differences between them mean little.
+- The 82 questions come from the benchmark of [Semble](https://github.com/MinishLab/semble), and so do the ideas behind the ordering rules. That gives RepoSage an advantage on them.
+- Finding the right function is harder than finding the right file. On Flask it works for 25 of 35 questions, and the previous version managed 23.
+- The weak spot is a question that describes code in other words: 12 of 18 on Flask.
+
+A third search, over a short description of every function, was tried and left out. It found no more right files, needed a second index, and pushed out answers from docs and settings.
+
+All numbers use the built-in all-MiniLM-L6-v2 embeddings. Results with `nomic-embed-text` will differ.
 
 ```bash
-python evaluate.py                    # 20 questions, seconds
-python evaluate.py --dataset flask    # 50 questions, a few minutes
+python evaluate.py                          # 20 questions, seconds
+python evaluate.py --dataset flask          # 50 questions, a few minutes
+python evaluate.py --dataset open-source    # 82 questions on four projects, several minutes
 ```
 
 ### Written answers
@@ -155,7 +163,7 @@ A free app goes to sleep after 12 hours without visitors and wakes up when someo
 pytest -q
 ```
 
-The tests cover loading, splitting, rebuilding, every search method, the source check, the answer scoring, the API and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
+The tests cover loading, splitting, rebuilding, every search method, each ordering rule, the source check, the answer scoring, the API and the web app. They run offline against a stand-in for Ollama's API. GitHub Actions runs them on Python 3.10, 3.12 and 3.13, and fails if the search score drops below 16 of 20.
 
 <a id="limits"></a>
 
@@ -174,4 +182,4 @@ RepoSage began as a course project, and the pipeline still follows the class lab
 
 ---
 
-<p align="center">Released under the <a href="LICENSE">MIT license</a>.</p>
+<p align="center">Released under the <a href="LICENSE">MIT license</a>. The ordering rules and 82 of the test questions build on <a href="https://github.com/MinishLab/semble">Semble</a>, <a href="evaluation/SEMBLE_LICENSE.txt">also MIT</a>.</p>

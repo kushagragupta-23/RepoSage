@@ -19,7 +19,9 @@ def word_vector(text: str, size: int = 512) -> list[float]:
     vector = [0.0] * size
     for token in rp.code_tokens(text):
         vector[int(hashlib.md5(token.encode()).hexdigest(), 16) % size] += 1.0
-    length = sum(x * x for x in vector) ** 0.5 or 1.0
+    # Real models hardly ever score two texts exactly the same. Without this, ties come back in any order.
+    vector.append(0.1 + 0.1 * int(hashlib.md5(text.encode()).hexdigest()[:8], 16) / 16**8)
+    length = sum(x * x for x in vector) ** 0.5
     return [x / length for x in vector]
 
 

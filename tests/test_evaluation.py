@@ -2,8 +2,10 @@ import csv
 import json
 import sys
 
+import pandas as pd
 import pytest
 
+import evaluate
 import evaluate_answers as ea
 import rag_pipeline as rp
 from repo_loader import load_repository
@@ -19,7 +21,8 @@ def make_answer(text, gap=False, sources=("src/config.py",), unverified=()):
 def test_every_expected_fact_is_in_the_files_named_as_its_source():
     texts = {}
     for doc in load_repository(rp.DEMO_REPO):
-        texts.setdefault(doc.metadata["relative_path"], doc.page_content)
+        path = doc.metadata["relative_path"]
+        texts[path] = texts.get(path, "") + "\n" + doc.page_content
     for case in CASES:
         evidence = " ".join(texts[path] for path in case["source"].split("|") if path)
         for wordings in case["facts"]:
@@ -74,9 +77,18 @@ def test_flask_questions_are_complete():
     assert all(row["expected_source"] for row in rows)
 
 
-def test_labels_can_list_several_right_answers(tmp_path):
-    questions = tmp_path / "questions.csv"
-    questions.write_text("question_id,question,expected_source,expected_symbol\n"
-                         "1,Which function checks the Bearer header?,src/missing.py|src/auth.py,validate_bearer_header\n", encoding="utf-8")
+def test_open_source_questions_are_complete():
+    with (ea.EVALUATION_DIR / "open_source_questions.csv").open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 82
+    assert {row["project"] for row in rows} == set(evaluate.PROJECTS)
+    assert all(row["question"] and row["expected_source"] for row in rows)
+
+
+def test_labels_can_list_several_right_answers():
+    questions = pd.DataFrame([{
+        "question_id": 1, "question": "Which function checks the Bearer header?",
+        "expected_source": "src/missing.py|src/auth.py", "expected_symbol": "validate_bearer_header",
+    }])
     result = rp.evaluate_retrieval("hybrid", rp.build_index(rp.DEMO_REPO), questions).iloc[0]
     assert (result["source_hit"], result["symbol_hit"]) == (1, 1)
