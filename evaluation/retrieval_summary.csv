@@ -1,4 +1,5 @@
-method,source_hit,symbol_hit,reciprocal_rank
-hybrid,0.7,1.0,0.352
-mmr,0.65,1.0,0.542
-similarity,0.6,1.0,0.508
+method,embedding_model,source_hit,symbol_hit,reciprocal_rank
+similarity,all-MiniLM-L6-v2,0.7,1.0,0.529
+mmr,all-MiniLM-L6-v2,0.6,1.0,0.517
+bm25,all-MiniLM-L6-v2,0.9,1.0,0.758
+hybrid,all-MiniLM-L6-v2,0.9,1.0,0.688
