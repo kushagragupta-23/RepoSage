@@ -1,17 +1,24 @@
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from rag_pipeline import ask, index_info, ingest
+from rag_pipeline import IndexNotBuiltError, ask, index_info, ingest
 
-app = FastAPI(title="RepoSage API", version="1.0.0")
+app = FastAPI(title="RepoSage API", version="1.1.0")
 
 
 class AskRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=3, max_length=2000)
+    method: str = "hybrid"
 
 
 class IngestRequest(BaseModel):
-    repo_path: str
+    repo_path: str = Field(min_length=1)
+
+
+def _http_error(exc: Exception) -> HTTPException:
+    """Bad input is 400, a missing index is 409, and anything else means a model or server problem."""
+    status = 409 if isinstance(exc, IndexNotBuiltError) else 400 if isinstance(exc, ValueError) else 503
+    return HTTPException(status_code=status, detail=f"{type(exc).__name__}: {exc}")
 
 
 @app.get("/health")
@@ -22,26 +29,26 @@ def health():
 @app.post("/ingest")
 def build_index(request: IngestRequest):
     try:
-        return ingest(request.repo_path, rebuild=True)
+        return ingest(request.repo_path)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"{type(exc).__name__}: {exc}") from exc
+        raise _http_error(exc) from exc
 
 
 @app.post("/ask")
 def ask_reposage(request: AskRequest):
     try:
-        answer, docs = ask(request.question)
-        return {
-            "answer": answer.model_dump(),
-            "retrieved": [
-                {
-                    "path": d.metadata.get("relative_path"),
-                    "symbol": d.metadata.get("symbol"),
-                    "line_start": d.metadata.get("line_start"),
-                    "line_end": d.metadata.get("line_end"),
-                }
-                for d in docs
-            ],
-        }
+        answer, docs = ask(request.question, request.method)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"{type(exc).__name__}: {exc}") from exc
+        raise _http_error(exc) from exc
+    return {
+        "answer": answer.model_dump(),
+        "retrieved": [
+            {
+                "path": d.metadata.get("relative_path"),
+                "symbol": d.metadata.get("symbol"),
+                "line_start": d.metadata.get("line_start"),
+                "line_end": d.metadata.get("line_end"),
+            }
+            for d in docs
+        ],
+    }
