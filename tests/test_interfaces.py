@@ -34,7 +34,8 @@ def test_app_answers_a_question():
     assert not app.exception
     next(b for b in app.button if b.label == "Ask RepoSage").click().run()
     assert not app.exception
-    assert "Evidence" in [item.value for item in app.subheader]
+    assert len(app.code) > 0  # The evidence is shown as code.
+    assert "src/auth.py" in " ".join(item.value for item in app.markdown)
 
 
 def test_public_demo_hides_local_folders(monkeypatch):
@@ -50,3 +51,15 @@ def test_app_explains_a_bad_github_link():
     app.sidebar.button[0].click().run()
     assert not app.exception
     assert "github.com/owner/name" in app.error[0].value
+
+
+def test_app_escapes_file_names_from_a_repository(tmp_path):
+    (tmp_path / "<img src=x onerror=alert(1)>.py").write_text("def pay():\n    return 1\n", encoding="utf-8")
+    rp.ingest(tmp_path)
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    app.sidebar.radio[0].set_value("Folder on this computer").run()
+    app.text_area[0].input("Which function is pay?").run()
+    next(b for b in app.button if b.label == "Ask RepoSage").click().run()
+    assert not app.exception
+    page = " ".join(item.value for item in app.markdown if item.allow_html)
+    assert "&lt;img" in page and "<img src=x" not in page
